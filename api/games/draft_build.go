@@ -1,6 +1,7 @@
 package games
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"net/http"
@@ -9,8 +10,7 @@ import (
 
 	"github.com/diegobermudez03/playhoot/api/internal/httpx"
 	"github.com/diegobermudez03/playhoot/logging"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
-	"github.com/diegobermudez03/playhoot/play/session/workflows/versiondrafting"
+	"github.com/diegobermudez03/playhoot/play/versions/workflows/versiondrafting"
 )
 
 // codeBuildNotFound answers a revision that has no build.
@@ -56,7 +56,7 @@ type buildStatusResponse struct {
 	Status string `json:"status"`
 }
 
-func buildBody(build *sessionpkg.DraftBuild) *BuildResponse {
+func buildBody(build *versions.DraftBuild) *BuildResponse {
 	if build == nil {
 		return nil
 	}
@@ -84,7 +84,7 @@ func buildBody(build *sessionpkg.DraftBuild) *BuildResponse {
 	return response
 }
 
-func buildStatus(build *sessionpkg.DraftBuild) *buildStatusResponse {
+func buildStatus(build *versions.DraftBuild) *buildStatusResponse {
 	if build == nil {
 		return nil
 	}
@@ -179,7 +179,7 @@ func (h *Handler) ReadBuild(ctx context.Context, userUUID string, rawGameUUID st
 	}
 	if err != nil {
 		logging.LogError(ctx, err)
-		if errors.Is(err, sessionpkg.ErrDraftBuildNotFound) {
+		if errors.Is(err, versions.ErrDraftBuildNotFound) {
 			return nil, refuseCoded(http.StatusNotFound, codeBuildNotFound, "that revision has no build")
 		}
 		return nil, refuse(http.StatusInternalServerError, "reading draft build failed")

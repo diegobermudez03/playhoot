@@ -9,13 +9,13 @@ package playlifecycle
 // its own file and declares its own narrow interfaces for the capabilities it
 // calls. It owns no business entity.
 type Manager struct {
-	games    gamePlayabilityChecker
+	games    playableVersionResolver
 	sessions sessionCreator
 }
 
 // New constructs a Manager. games is Game Management's side of the
-// operations that need to know whether a Game can be played, and sessions is
-// the Session domain's durable creation.
-func New(games gamePlayabilityChecker, sessions sessionCreator) *Manager {
+// operations that need to know which version a person plays, and sessions
+// is the Session domain's durable creation.
+func New(games playableVersionResolver, sessions sessionCreator) *Manager {
 	return &Manager{games: games, sessions: sessions}
 }

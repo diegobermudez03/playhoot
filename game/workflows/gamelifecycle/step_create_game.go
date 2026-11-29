@@ -141,7 +141,6 @@ func (m *Manager) createGameInTx(ctx context.Context, tx *gorm.DB, ownerUUID str
 		UUID:       m.newUUID(),
 		OwnerUUID:  ownerUUID,
 		Name:       name,
-		Visibility: string(game.Private),
 		CreatedAt:  now,
 	}
 	gameID, err := m.createGameRepo.CreateGame(ctx, tx, newGame)

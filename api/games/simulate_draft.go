@@ -1,6 +1,7 @@
 package games
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,7 +15,6 @@ import (
 	"github.com/diegobermudez03/playhoot/logging"
 	"github.com/diegobermudez03/playhoot/play/runtime"
 	"github.com/diegobermudez03/playhoot/play/runtime/usecases/simulategame"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 const (
@@ -384,11 +384,11 @@ func (h *Handler) simulateSaved(ctx context.Context, userUUID string, gameUUID s
 
 // simulationRefusal is the refusal of a simulation that could not run:
 // errors, access, a version still missing, or a build not ready.
-func simulationRefusal(ctx context.Context, err error, access game.EditableVersionOutcome, missing bool, ready bool, revision int64, status sessionpkg.DraftBuildStatus) *Refusal {
+func simulationRefusal(ctx context.Context, err error, access game.EditableVersionOutcome, missing bool, ready bool, revision int64, status versions.DraftBuildStatus) *Refusal {
 	if err != nil {
 		logging.LogError(ctx, err)
 		switch {
-		case errors.Is(err, sessionpkg.ErrDraftBuildNotFound):
+		case errors.Is(err, versions.ErrDraftBuildNotFound):
 			return &Refusal{Status: http.StatusConflict, Body: buildNotReadyResponse{
 				ErrorResponse: httpx.ErrorResponse{Code: codeBuildNotReady, Message: "that revision has no build to simulate"},
 			}}

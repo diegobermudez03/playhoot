@@ -10,8 +10,8 @@ import (
 	"github.com/diegobermudez03/playhoot/monitoring"
 	"github.com/diegobermudez03/playhoot/play/runtime/sandbox/scriptcheck"
 	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
-	"github.com/diegobermudez03/playhoot/play/session/internal/business/sessionstatus"
-	"github.com/diegobermudez03/playhoot/play/session/internal/objectstore"
+	"github.com/diegobermudez03/playhoot/play/internal/business/sessionstatus"
+	"github.com/diegobermudez03/playhoot/play/internal/objectstore"
 	internalrepo "github.com/diegobermudez03/playhoot/play/session/workflows/sessionlifecycle/internal/repo"
 )
 

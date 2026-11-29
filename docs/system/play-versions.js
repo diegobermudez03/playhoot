@@ -1,17 +1,17 @@
-// Subdomain: play.versions. Code package today: play/session (versiondrafting, versionbuilding,
-// previews); T-401 (H4) moves it to play/versions and re-homes play_games and play_game_versions
-// here. The tables and operations that already exist are loaded as implemented; the H4 design
-// (T-400) added the planned ones.
+// Subdomain: play.versions. Code package play/versions (versiondrafting, versionbuilding,
+// previewlifecycle and the version reads); T-401 (H4) split it out of play/session and re-homed
+// play_games and play_game_versions here. What both subdomains share lives in play/internal
+// (object storage, the version-status and manifest rules, the migrations).
 PH.domain({
-  id: 'play.versions', parent: 'play', kind: 'traditional', status: 'planned',
+  id: 'play.versions', parent: 'play', kind: 'traditional', status: 'implemented',
   name: 'Play versions',
   summary: 'The content of each game version: scripts, assets, builds, previews, and which version is in which condition.',
   responsibilities: [
     'Keep drafts with revisions, diffs, restore and optimistic conflict detection.',
     'Build versions, run their checks and keep diagnostics.',
     'Freeze a version when it becomes ready, assets included; any later change prepares a new version.',
-    'Distinguish the four version conditions: in editing, ready and chosen for new Sessions, approved for Discovery, pinned in an existing Session.',
-    'Allow returning to a previous available and authorized version.',
+    'Keep the two conditions this subdomain owns of the four in P15§2: in editing and ready. Chosen for new Sessions and approved for Discovery belong to game; pinned belongs to play.session.',
+    'Answer whether a version is ready and what it is made of, so game can choose it or offer it without ever opening a script.',
     'Keep simulation captures and the screenshots offered with a version.',
     'Keep what a replay needs from its original version through the replay retention window.'
   ],
@@ -33,11 +33,10 @@ PH.table({
   id: 'play.versions.play_games', domain: 'play.versions', status: 'implemented',
   name: 'play_games',
   summary: 'A game as Play sees it: the anchor its versions hang off.',
-  purpose: 'Maps Game\'s external identifier to the version rows. H4 (planned) drops current_version_id: which version new Sessions use is game\'s selection (games.chosen_version_uuid, D-045), and create-session receives the version to pin from the orchestrator.',
+  purpose: 'Maps Game\'s external identifier to the version rows. Which version new Sessions use is game\'s selection (games.chosen_version_uuid, D-045), not a column here: create-session receives the version to pin from the orchestrator.',
   columns: [
     { name: 'id', type: 'bigserial', note: '' },
     { name: 'game_uuid', type: 'uuid', note: 'External identifier from Game.' },
-    { name: 'current_version_id', type: 'bigint', note: 'H4 (planned): dropped — the choice moves to game (migration edited in place).' },
     { name: 'created_at', type: 'timestamptz', note: '' },
     { name: 'updated_at', type: 'timestamptz', note: '' }
   ],
@@ -52,7 +51,7 @@ PH.table({
   id: 'play.versions.play_game_versions', domain: 'play.versions', status: 'implemented',
   name: 'play_game_versions',
   summary: 'The versions of a game; only an EXECUTABLE one can be played.',
-  purpose: 'Content locators and the executable condition of each version. The four P15§2 conditions: DRAFT here is "in editing"; EXECUTABLE + chosen in play_games is "ready and chosen"; "approved for Discovery" lives in game (game_publications); "pinned" lives in play_sessions.',
+  purpose: 'Content locators and the executable condition of each version. The four P15§2 conditions: DRAFT here is "in editing" and EXECUTABLE "ready"; "chosen for new Sessions" and "approved for Discovery" live in game (games.chosen_version_uuid, game_publications); "pinned" lives in play_sessions.',
   columns: [
     { name: 'id', type: 'bigserial', note: '' },
     { name: 'uuid', type: 'uuid', note: 'Same as the Game edition.' },
@@ -388,24 +387,27 @@ PH.operation({
   rules: [
     'Requires a SUCCEEDED build of the current revision; already_frozen is idempotent, revision_changed if the draft moved since.',
     'CleanUnusedObjects runs best-effort after a successful freeze.',
-    'H4 (planned, T-401): invoked by the finalize-version flow — finishing a version is the creator\'s explicit act and freezes it, assets included (P04§1-2); it no longer makes anything public.'
+    'Invoked by the finalize-version flow: finishing a version is the creator\'s explicit act and freezes it, assets included (P04§1-2). It makes nothing public and chooses nothing; it only locks the game row so two freezes cannot run at once.'
   ],
   lifecycle: { states: ['DRAFT', 'EXECUTABLE'], transitions: [{ from: 'DRAFT', to: 'EXECUTABLE', on: 'FreezeVersion' }] },
   sources: ['P04§1-2']
 });
 
 PH.operation({
-  id: 'play.versions.list-versions', domain: 'play.versions', kind: 'usecase', effect: 'read', status: 'planned',
+  id: 'play.versions.list-versions', domain: 'play.versions', kind: 'usecase', effect: 'read', status: 'implemented',
   name: 'ListVersions',
   summary: 'The version history of a game: each version\'s executable condition and dates.',
   reads: ['play.versions.play_game_versions', 'play.versions.play_games'],
   writes: [],
-  rules: ['Newest first; the composed read joins each version\'s chosen and publication state from game (D-045).'],
+  rules: [
+    'Newest first; the composed read joins each version\'s chosen state from game (D-045).',
+    'A game this subdomain does not know has no versions, which is not an error: the caller already authorized it.'
+  ],
   sources: ['P04§5', 'B: versions history']
 });
 
 PH.operation({
-  id: 'play.versions.read-version-facts', domain: 'play.versions', kind: 'usecase', effect: 'read', status: 'planned',
+  id: 'play.versions.read-version-facts', domain: 'play.versions', kind: 'usecase', effect: 'read', status: 'implemented',
   name: 'ReadVersionFacts',
   summary: 'The structural facts of an EXECUTABLE version a publication snapshot copies: languages, players, devices, grade support.',
   reads: ['play.versions.play_game_versions', 'play.versions.play_game_version_input_requirements'],
@@ -413,7 +415,8 @@ PH.operation({
   rules: [
     'Languages and devices come from the build; player counts from the manifest.',
     'Grade support answers false until the H5 results contract exists in the manifest.',
-    'Game stores the answer in the snapshot without ever knowing scripts (P15§2).'
+    'Game stores the answer in the snapshot without ever knowing scripts (P15§2).',
+    'A version of another game is not found; one still being edited is not executable. This is also the check that authorizes a version switch (switch-current-version).'
   ],
   sources: ['P14§2', 'P15§2']
 });
@@ -431,20 +434,21 @@ PH.operation({
 
 PH.operation({
   id: 'play.versions.run-build', domain: 'play.versions', kind: 'workflow', effect: 'write', status: 'implemented',
-  name: 'versionbuilding (Run / RequeueInterrupted / RunNextBuild)',
-  summary: 'The build worker: picks the next QUEUED build, compiles it and records the outcome.',
+  name: 'versionbuilding (RunNextBuild / RequeueInterrupted)',
+  summary: 'The build handler of the versions queue: claims the version\'s newest QUEUED build, compiles it and records the outcome.',
   reads: ['play.versions.play_game_version_builds', 'play.versions.play_game_version_revisions'],
   writes: [
     'play.versions.play_game_version_builds', 'play.versions.play_game_version_build_status_changes',
     'play.versions.play_build_artifact_objects', 'play.versions.play_game_version_input_requirements'
   ],
   rules: [
-    'One worker per instance, woken by an in-process signal and every 5 s otherwise.',
+    'Applying a change leaves a run-build task on the play.versions queue, in the same transaction as the revision; the handler builds that version\'s newest QUEUED revision and the builds table stays the record of every attempt (D-050).',
+    'A task whose version has nothing queued any more does nothing, so a duplicate or a retry is always safe.',
     'Validates the script against its profile (handwritten or sdk-v1) and parses the manifest.',
     'An infrastructure failure (toolchain unavailable, timeout) is staged as infrastructure, never blamed on the game.',
-    'H4 (planned, T-401): the ad-hoc QUEUED-row polling moves onto the transactional queue — applying a change enqueues a run-build task on the play queue keyed by the version, and the handler builds that version\'s newest QUEUED revision; the builds table stays as the record of every attempt (D-050).'
+    'RequeueInterrupted runs once at start-up: builds an instance left RUNNING go back to QUEUED and their versions are asked for again in the same transaction.'
   ],
-  limits: [{ what: 'Build timeout / heap / workers', value: '60 s / 512 MiB / 1 per instance', source: 'domain' }],
+  limits: [{ what: 'Build timeout / heap', value: '60 s / 512 MiB', source: 'domain' }],
   lifecycle: BUILD_LIFECYCLE,
   sources: []
 });

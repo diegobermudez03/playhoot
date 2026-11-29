@@ -10,6 +10,7 @@
 package liveconnection
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	context "context"
 	reflect "reflect"
 
@@ -111,10 +112,10 @@ func (m *MockfrontendSigner) EXPECT() *MockfrontendSignerMockRecorder {
 }
 
 // FrontendAccess mocks base method.
-func (m *MockfrontendSigner) FrontendAccess(ctx context.Context, sessionUUID string) (session.FrontendAccess, error) {
+func (m *MockfrontendSigner) FrontendAccess(ctx context.Context, sessionUUID string) (versions.FrontendAccess, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "FrontendAccess", ctx, sessionUUID)
-	ret0, _ := ret[0].(session.FrontendAccess)
+	ret0, _ := ret[0].(versions.FrontendAccess)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }

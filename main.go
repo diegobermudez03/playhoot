@@ -43,10 +43,12 @@ import (
 	"github.com/diegobermudez03/playhoot/composer/mydata"
 	"github.com/diegobermudez03/playhoot/discovery/usecases/templatecatalog"
 	"github.com/diegobermudez03/playhoot/game"
-	"github.com/diegobermudez03/playhoot/game/usecases/checkplayability"
+	"github.com/diegobermudez03/playhoot/game/usecases/checkownership"
+	"github.com/diegobermudez03/playhoot/game/usecases/chooseversion"
 	"github.com/diegobermudez03/playhoot/game/usecases/deleteusergames"
 	"github.com/diegobermudez03/playhoot/game/usecases/findeditableversion"
 	"github.com/diegobermudez03/playhoot/game/usecases/findtemplate"
+	"github.com/diegobermudez03/playhoot/game/usecases/resolveplayableversion"
 	"github.com/diegobermudez03/playhoot/game/workflows/gamecard"
 	"github.com/diegobermudez03/playhoot/game/workflows/gamelifecycle"
 	"github.com/diegobermudez03/playhoot/identity"
@@ -102,10 +104,10 @@ import (
 	"github.com/diegobermudez03/playhoot/play/runtime/workflows/replayrecording"
 	"github.com/diegobermudez03/playhoot/play/session"
 	"github.com/diegobermudez03/playhoot/play/session/batches/reconcilesessions"
-	"github.com/diegobermudez03/playhoot/play/session/buildsignal"
-	"github.com/diegobermudez03/playhoot/play/session/gametoolchain"
-	sessionmigration "github.com/diegobermudez03/playhoot/play/session/migration"
-	"github.com/diegobermudez03/playhoot/play/session/storage"
+	"github.com/diegobermudez03/playhoot/play/gametoolchain"
+	sessionmigration "github.com/diegobermudez03/playhoot/play/migration"
+	"github.com/diegobermudez03/playhoot/play/storage"
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"github.com/diegobermudez03/playhoot/play/session/usecases/anonymizeuser"
 	"github.com/diegobermudez03/playhoot/play/session/usecases/checkadminjoin"
 	"github.com/diegobermudez03/playhoot/play/session/usecases/checklivesession"
@@ -119,10 +121,12 @@ import (
 	"github.com/diegobermudez03/playhoot/play/session/usecases/recordlimithits"
 	"github.com/diegobermudez03/playhoot/play/session/usecases/resolvejoincode"
 	"github.com/diegobermudez03/playhoot/play/session/usecases/storereplaychunk"
-	"github.com/diegobermudez03/playhoot/play/session/workflows/previewlifecycle"
+	"github.com/diegobermudez03/playhoot/play/versions/workflows/previewlifecycle"
 	"github.com/diegobermudez03/playhoot/play/session/workflows/sessionlifecycle"
-	"github.com/diegobermudez03/playhoot/play/session/workflows/versionbuilding"
-	"github.com/diegobermudez03/playhoot/play/session/workflows/versiondrafting"
+	"github.com/diegobermudez03/playhoot/play/versions/workflows/versionbuilding"
+	"github.com/diegobermudez03/playhoot/play/versions/usecases/listversions"
+	"github.com/diegobermudez03/playhoot/play/versions/usecases/readversionfacts"
+	"github.com/diegobermudez03/playhoot/play/versions/workflows/versiondrafting"
 	"github.com/diegobermudez03/playhoot/utils/txqueue"
 	"github.com/joho/godotenv"
 	"gorm.io/driver/postgres"
@@ -301,15 +305,16 @@ func run() error {
 	queues := txqueue.NewRegistry(db, txqueue.DefaultWorkerConfig)
 	sessionQueue := queues.Queue(session.QueueDomain)
 	sessionLifecycle := sessionlifecycle.New(db, store, sessionQueue, envVars.MaxActiveSessionsPerCreator)
-	playLifecycle := playlifecycle.New(checkplayability.New(db), sessionLifecycle)
+	playLifecycle := playlifecycle.New(resolveplayableversion.New(db), sessionLifecycle)
 	editableVersions := findeditableversion.New(db)
 	templates := findtemplate.New(db)
-	buildWakeUps := buildsignal.New()
-	versionDrafting := versiondrafting.New(db, store, buildWakeUps)
+	versionsQueue := queues.Queue(versions.QueueDomain)
+	versionDrafting := versiondrafting.New(db, store, versionsQueue)
 	// One toolchain builds the games and serves the SDK guide agents read, so
 	// the guide describes the SDK the builds use.
 	toolchain := gametoolchain.Open(envVars.GameToolchainDir)
-	versionBuilding := versionbuilding.New(db, store, toolchain, buildWakeUps, versionbuilding.DefaultWorkers)
+	versionBuilding := versionbuilding.New(db, store, toolchain, versionsQueue)
+	versionBuilding.Register(versionsQueue)
 	resourceLinks := resourcelinks.New(db)
 	identityQueue := queues.Queue(identity.QueueDomain)
 	sweepresourcegrants.New(db).Register(identityQueue)
@@ -369,8 +374,10 @@ func run() error {
 	gameLifecycle := gamelifecycle.New(db, gameQueue)
 	gameCards := gamecard.New(db, store)
 	marketGate := marketgate.New(marketaccess.New(db))
-	gameAuthoring := gameauthoring.New(marketGate, gameLifecycle, editableVersions, versionDrafting, resourceLinks, previews, gameLifecycle, versionDrafting, gameCards, templates)
-	gameAuthoringReads := composergameauthoring.New(editableVersions, versionDrafting, resourceLinks, simulategame.New(sandboxHost, keepsimulationresults.New(db)), gameCards, templates, templatecatalog.New())
+	gameOwnership := checkownership.New(db)
+	versionHistory := listversions.New(db)
+	gameAuthoring := gameauthoring.New(marketGate, gameLifecycle, editableVersions, versionDrafting, resourceLinks, previews, gameLifecycle, versionDrafting, gameCards, templates, chooseversion.New(db), gameOwnership, readversionfacts.New(db))
+	gameAuthoringReads := composergameauthoring.New(editableVersions, versionDrafting, resourceLinks, simulategame.New(sandboxHost, keepsimulationresults.New(db)), gameCards, templates, templatecatalog.New(), gameOwnership, versionHistory)
 	owners := ownership.New(checklivesession.New(db))
 	replayRecorder := replayrecording.New(storereplaychunk.New(db, store), envVars.Replay)
 	// Closed after the controllers, deferred earlier: each stops its
@@ -452,7 +459,7 @@ func run() error {
 		marketGate,
 		api.Games{Previews: previews, Creator: gameAuthoring, Editor: gameAuthoring, Reader: gameAuthoringReads, AILinks: apigames.AILinks{
 			Owner: gameAuthoring, Status: gameAuthoringReads, Resolver: resourceLinks, Grants: resourcegrants.New(db), Guide: readsdkguide.New(envVars.GameToolchainDir, toolchain), PublicBaseURL: envVars.PublicAPIBaseURL, PublicWebBaseURL: envVars.PublicWebBaseURL,
-		}, Cards: apigames.Cards{Card: gameCards, Publisher: gameAuthoring}},
+		}, Cards: apigames.Cards{Card: gameCards, Publisher: gameAuthoring, Versions: gameAuthoringReads}},
 		api.AI{Server: aiAuthorization},
 		api.Queues{Reader: composerdeadtasks.New(queues), Manager: orchestratordeadtasks.New(queues)},
 		secondFactor,
@@ -503,18 +510,11 @@ func run() error {
 		<-reconciling
 	}()
 
-	// Every instance runs its build worker: DRAFT revisions are built in the
-	// background.
-	buildCtx, stopBuilding := context.WithCancel(context.Background())
-	building := make(chan struct{})
-	go func() {
-		defer close(building)
-		versionBuilding.Run(buildCtx)
-	}()
-	defer func() {
-		stopBuilding()
-		<-building
-	}()
+	// Builds interrupted by an earlier run go back in the queue before the
+	// queue workers start, so nothing stays running forever.
+	if _, err := versionBuilding.RequeueInterrupted(context.Background()); err != nil {
+		return fmt.Errorf("requeueing interrupted builds: %w", err)
+	}
 
 	// Every instance runs every domain queue's worker; a task is claimed by
 	// one worker at a time.

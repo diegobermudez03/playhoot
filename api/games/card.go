@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/diegobermudez03/playhoot/api/internal/httpx"
+	composergameauthoring "github.com/diegobermudez03/playhoot/composer/gameauthoring"
 	"github.com/diegobermudez03/playhoot/game"
 	"github.com/diegobermudez03/playhoot/logging"
 	"github.com/diegobermudez03/playhoot/orchestrator/gameauthoring"
@@ -24,16 +25,25 @@ type cardManager interface {
 	ListGames(ctx context.Context, ownerUUID string) ([]game.GameSummary, error)
 }
 
-// publisher publishes a game and opens a new edition of a published one.
+// publisher finishes the version being built, chooses the version a game's
+// new Sessions use, and opens a new edition of a game whose last version is
+// finished.
 type publisher interface {
-	Publish(ctx context.Context, userUUID string, gameUUID string, visibility game.VisibilityType, name *string, idempotencyKey string) (gameauthoring.Publication, error)
+	FinishVersion(ctx context.Context, userUUID string, gameUUID string, name *string, useForNewSessions bool, idempotencyKey string) (gameauthoring.FinishedVersion, error)
+	SwitchCurrentVersion(ctx context.Context, userUUID string, gameUUID string, versionUUID string) (gameauthoring.VersionSwitch, error)
 	OpenEdition(ctx context.Context, userUUID string, gameUUID string, idempotencyKey string) (gameauthoring.EditionOpening, error)
 }
 
-// Cards is what a game's card and its publication need.
+// versionHistoryReader is the composed read of a game's version history.
+type versionHistoryReader interface {
+	ListGameVersions(ctx context.Context, userUUID string, gameUUID string) (composergameauthoring.GameVersionsReadResult, error)
+}
+
+// Cards is what a game's card and its versions need.
 type Cards struct {
 	Card      cardManager
 	Publisher publisher
+	Versions  versionHistoryReader
 }
 
 const (
@@ -48,6 +58,7 @@ const (
 	codeTooManyPhotos  = "too_many_photos"
 	codeImageNotFound  = "image_not_found"
 	codeNotReady       = "not_ready"
+	codeVersionNotReady = "version_not_ready"
 	codeNotPublished   = "not_published"
 	codeEditionOpen    = "edition_open"
 	codePublishing     = "publishing"
@@ -68,7 +79,6 @@ type cardResponse struct {
 	Description string              `json:"description"`
 	Logo        *cardImageResponse  `json:"logo"`
 	Photos      []cardImageResponse `json:"photos"`
-	Visibility  string              `json:"visibility"`
 	Published   bool                `json:"published"`
 	PublishedAt *time.Time          `json:"published_at,omitempty"`
 	Editing     bool                `json:"editing"`
@@ -105,7 +115,7 @@ func (h *Handler) handleReadCard(w http.ResponseWriter, r *http.Request) {
 	card := read.Card
 	response := cardResponse{
 		GameUUID: card.GameUUID, Name: card.Name, Description: card.Description, Photos: []cardImageResponse{},
-		Visibility: string(card.Visibility), Published: card.Published, PublishedAt: card.PublishedAt,
+		Published: card.Published, PublishedAt: card.PublishedAt,
 		Editing: card.Editing, Publishing: card.Publishing,
 	}
 	if card.Live != nil {
@@ -240,10 +250,12 @@ func writeCardEdit(ctx context.Context, w http.ResponseWriter, edit game.CardEdi
 	}
 }
 
-type publishRequest struct {
-	Visibility     string  `json:"visibility"`
-	Name           *string `json:"name"`
-	IdempotencyKey string  `json:"idempotency_key"`
+type finishVersionRequest struct {
+	Name *string `json:"name"`
+	// UseForNewSessions defaults to true: finishing a version makes it the
+	// one new Sessions use unless the creator says otherwise.
+	UseForNewSessions *bool  `json:"use_for_new_sessions"`
+	IdempotencyKey    string `json:"idempotency_key"`
 }
 
 type releaseResponse struct {
@@ -251,12 +263,12 @@ type releaseResponse struct {
 	Sequence    int64  `json:"sequence"`
 	VersionUUID string `json:"version_uuid"`
 	Revision    int64  `json:"revision"`
-	Visibility  string `json:"visibility"`
 }
 
-type publishResponse struct {
+type finishVersionResponse struct {
 	Outcome string `json:"outcome"`
 	releaseResponse
+	ChosenForNewSessions bool `json:"chosen_for_new_sessions"`
 }
 
 type blockerResponse struct {
@@ -265,65 +277,151 @@ type blockerResponse struct {
 	Keys        []string `json:"keys,omitempty"`
 }
 
-func (h *Handler) handlePublish(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) handleFinishVersion(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	userUUID, gameUUID, ok := caller(w, r, "publishing game")
+	userUUID, gameUUID, ok := caller(w, r, "finishing version")
 	if !ok {
 		return
 	}
 	noStore(w)
-	var req publishRequest
+	var req finishVersionRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCardBodyBytes)).Decode(&req); err != nil {
 		logging.LogError(ctx, err)
 		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
-		return
-	}
-	logging.LogFields(ctx, logging.Field("visibility", req.Visibility), logging.Field("idempotency_key", req.IdempotencyKey))
-	visibility := game.VisibilityType(req.Visibility)
-	if visibility != game.Public && visibility != game.Private {
-		httpx.WriteCodedError(w, http.StatusBadRequest, codeInvalidRequest, "visibility must be public or private")
 		return
 	}
 	if req.IdempotencyKey == "" || len(req.IdempotencyKey) > maxIdempotencyKeyLength {
 		httpx.WriteError(w, http.StatusBadRequest, "idempotency_key is required and must be at most 128 characters")
 		return
 	}
-	published, err := h.cards.Publisher.Publish(ctx, userUUID, gameUUID, visibility, req.Name, req.IdempotencyKey)
+	useForNewSessions := req.UseForNewSessions == nil || *req.UseForNewSessions
+	logging.LogFields(ctx, logging.Field("use_for_new_sessions", useForNewSessions), logging.Field("idempotency_key", req.IdempotencyKey))
+	finished, err := h.cards.Publisher.FinishVersion(ctx, userUUID, gameUUID, req.Name, useForNewSessions, req.IdempotencyKey)
 	if err != nil {
 		logging.LogError(ctx, err)
 		if errors.Is(err, game.ErrIdempotencyConflict) {
 			httpx.WriteCodedError(w, http.StatusConflict, codeIdempotencyConflict, "idempotency key reused with a conflicting request")
 			return
 		}
-		httpx.WriteError(w, http.StatusInternalServerError, "publishing game failed")
+		httpx.WriteError(w, http.StatusInternalServerError, "finishing version failed")
 		return
 	}
-	logging.LogFields(ctx, logging.Field("publish_outcome", string(published.Outcome)))
-	switch published.Outcome {
-	case gameauthoring.Published:
-		if published.Release == nil {
-			httpx.WriteError(w, http.StatusInternalServerError, "publishing game failed")
+	logging.LogFields(ctx, logging.Field("finish_outcome", string(finished.Outcome)))
+	switch finished.Outcome {
+	case gameauthoring.VersionFinished:
+		if finished.Release == nil {
+			httpx.WriteError(w, http.StatusInternalServerError, "finishing version failed")
 			return
 		}
-		release := published.Release
-		httpx.WriteJSON(w, http.StatusOK, publishResponse{Outcome: string(published.Outcome), releaseResponse: releaseResponse{
-			ReleaseUUID: release.UUID, Sequence: release.Sequence, VersionUUID: release.VersionUUID,
-			Revision: release.Revision, Visibility: string(release.Visibility),
-		}})
-	case gameauthoring.PublishNotReady:
-		blockers := make([]blockerResponse, len(published.Blockers))
-		for i, blocker := range published.Blockers {
+		release := finished.Release
+		httpx.WriteJSON(w, http.StatusOK, finishVersionResponse{Outcome: string(finished.Outcome), releaseResponse: releaseResponse{
+			ReleaseUUID: release.UUID, Sequence: release.Sequence, VersionUUID: release.VersionUUID, Revision: release.Revision,
+		}, ChosenForNewSessions: finished.ChosenForNewSessions})
+	case gameauthoring.FinishNotReady:
+		blockers := make([]blockerResponse, len(finished.Blockers))
+		for i, blocker := range finished.Blockers {
 			blockers[i] = blockerResponse{Code: blocker.Code, BuildStatus: blocker.BuildStatus, Keys: blocker.Keys}
 		}
-		httpx.WriteJSON(w, http.StatusConflict, map[string]any{"code": codeNotReady, "message": "the game is not ready to be published", "blockers": blockers})
-	case gameauthoring.PublishNotEditable:
-		httpx.WriteCodedError(w, http.StatusConflict, codeNotEditable, "the game has no edition open to publish")
-	case gameauthoring.PublishNotFound:
+		httpx.WriteJSON(w, http.StatusConflict, map[string]any{"code": codeNotReady, "message": "the version is not ready to be finished", "blockers": blockers})
+	case gameauthoring.FinishNotEditable:
+		httpx.WriteCodedError(w, http.StatusConflict, codeNotEditable, "the game has no version being built")
+	case gameauthoring.FinishNotFound:
 		httpx.WriteError(w, http.StatusNotFound, "game not found")
 	default:
-		logging.LogFields(ctx, logging.Field("unknown_publish_outcome", string(published.Outcome)))
-		httpx.WriteError(w, http.StatusInternalServerError, "publishing game failed")
+		logging.LogFields(ctx, logging.Field("unknown_finish_outcome", string(finished.Outcome)))
+		httpx.WriteError(w, http.StatusInternalServerError, "finishing version failed")
 	}
+}
+
+type chooseVersionRequest struct {
+	// VersionUUID absent or empty makes the game unavailable: no new Session
+	// can be created until a version is chosen again.
+	VersionUUID string `json:"version_uuid"`
+}
+
+type chooseVersionResponse struct {
+	ChosenVersionUUID string `json:"chosen_version_uuid"`
+}
+
+func (h *Handler) handleChooseVersion(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	userUUID, gameUUID, ok := caller(w, r, "choosing version")
+	if !ok {
+		return
+	}
+	noStore(w)
+	var req chooseVersionRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCardBodyBytes)).Decode(&req); err != nil {
+		logging.LogError(ctx, err)
+		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	switched, err := h.cards.Publisher.SwitchCurrentVersion(ctx, userUUID, gameUUID, req.VersionUUID)
+	if err != nil {
+		logging.LogError(ctx, err)
+		httpx.WriteError(w, http.StatusInternalServerError, "choosing version failed")
+		return
+	}
+	logging.LogFields(ctx, logging.Field("switch_outcome", string(switched.Outcome)))
+	switch switched.Outcome {
+	case gameauthoring.VersionSwitched:
+		httpx.WriteJSON(w, http.StatusOK, chooseVersionResponse{ChosenVersionUUID: switched.ChosenVersionUUID})
+	case gameauthoring.SwitchVersionNotFound:
+		httpx.WriteError(w, http.StatusNotFound, "the game has no such version")
+	case gameauthoring.SwitchVersionNotReady:
+		httpx.WriteCodedError(w, http.StatusConflict, codeVersionNotReady, "that version is still being edited")
+	case gameauthoring.SwitchNotFound:
+		httpx.WriteError(w, http.StatusNotFound, "game not found")
+	default:
+		logging.LogFields(ctx, logging.Field("unknown_switch_outcome", string(switched.Outcome)))
+		httpx.WriteError(w, http.StatusInternalServerError, "choosing version failed")
+	}
+}
+
+type gameVersionResponse struct {
+	VersionUUID          string     `json:"version_uuid"`
+	Status               string     `json:"status"`
+	Revision             int64      `json:"revision"`
+	Languages            []string   `json:"languages,omitempty"`
+	CreatedAt            time.Time  `json:"created_at"`
+	FinishedAt           *time.Time `json:"finished_at,omitempty"`
+	ChosenForNewSessions bool       `json:"chosen_for_new_sessions"`
+}
+
+type gameVersionsResponse struct {
+	Versions          []gameVersionResponse `json:"versions"`
+	ChosenVersionUUID string                `json:"chosen_version_uuid,omitempty"`
+}
+
+func (h *Handler) handleListGameVersions(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	userUUID, gameUUID, ok := caller(w, r, "listing versions")
+	if !ok {
+		return
+	}
+	noStore(w)
+	read, err := h.cards.Versions.ListGameVersions(ctx, userUUID, gameUUID)
+	if err != nil {
+		logging.LogError(ctx, err)
+		httpx.WriteError(w, http.StatusInternalServerError, "listing versions failed")
+		return
+	}
+	if read.Outcome != composergameauthoring.GameVersionsRead {
+		httpx.WriteError(w, http.StatusNotFound, "game not found")
+		return
+	}
+	listed := make([]gameVersionResponse, len(read.Versions))
+	for i, version := range read.Versions {
+		listed[i] = gameVersionResponse{
+			VersionUUID: version.UUID, Status: string(version.Status), Revision: version.Revision,
+			Languages: version.Languages, CreatedAt: version.CreatedAt, ChosenForNewSessions: version.ChosenForNewSessions,
+		}
+		if !version.ExecutableAt.IsZero() {
+			finishedAt := version.ExecutableAt
+			listed[i].FinishedAt = &finishedAt
+		}
+	}
+	httpx.WriteJSON(w, http.StatusOK, gameVersionsResponse{Versions: listed, ChosenVersionUUID: read.ChosenVersionUUID})
 }
 
 type openEditionRequest struct {

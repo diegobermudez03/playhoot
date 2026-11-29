@@ -4,6 +4,7 @@
 package frontendaccess
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"fmt"
 	"time"
@@ -15,8 +16,8 @@ import (
 	"github.com/diegobermudez03/playhoot/monitoring"
 	"github.com/diegobermudez03/playhoot/monitoring/metrics"
 	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
-	"github.com/diegobermudez03/playhoot/play/session/internal/business/gameversion"
-	"github.com/diegobermudez03/playhoot/play/session/storage"
+	"github.com/diegobermudez03/playhoot/play/internal/business/gameversion"
+	"github.com/diegobermudez03/playhoot/play/storage"
 	internalrepo "github.com/diegobermudez03/playhoot/play/session/usecases/frontendaccess/internal/repo"
 )
 
@@ -79,49 +80,49 @@ func New(db *gorm.DB, store storage.Store) *Service {
 // sessionUUID's game version, working until after that Session's maximum
 // lifetime, with their content hashes and the viewport the frontend is shown
 // in. An unknown Session is sessionpkg.ErrSessionNotFound.
-func (s *Service) FrontendAccess(ctx context.Context, sessionUUID string) (sessionpkg.FrontendAccess, error) {
+func (s *Service) FrontendAccess(ctx context.Context, sessionUUID string) (versions.FrontendAccess, error) {
 	if _, err := uuid.Parse(sessionUUID); err != nil {
-		return sessionpkg.FrontendAccess{}, sessionpkg.ErrSessionNotFound
+		return versions.FrontendAccess{}, sessionpkg.ErrSessionNotFound
 	}
 	frontend, err := s.frontends.FindFrontend(ctx, sessionUUID)
 	if err != nil {
-		return sessionpkg.FrontendAccess{}, err
+		return versions.FrontendAccess{}, err
 	}
 	if frontend == nil {
-		return sessionpkg.FrontendAccess{}, sessionpkg.ErrSessionNotFound
+		return versions.FrontendAccess{}, sessionpkg.ErrSessionNotFound
 	}
 	access, versionID, err := pinnedFrontend(ctx, sessionUUID, frontend)
 	if err != nil {
-		return sessionpkg.FrontendAccess{}, err
+		return versions.FrontendAccess{}, err
 	}
 	stored, err := s.frontends.FindAssets(ctx, versionID)
 	if err != nil {
-		return sessionpkg.FrontendAccess{}, err
+		return versions.FrontendAccess{}, err
 	}
 	assets, err := deliveredAssets(stored)
 	if err != nil {
 		monitoring.Alert(ctx, "play executable game version has assets breaking the asset rules")
-		return sessionpkg.FrontendAccess{}, fmt.Errorf("game version of session %s: %w", sessionUUID, err)
+		return versions.FrontendAccess{}, fmt.Errorf("game version of session %s: %w", sessionUUID, err)
 	}
 
 	batch, err := s.batches.FindSignedURLs(ctx, versionID)
 	if err != nil {
-		return sessionpkg.FrontendAccess{}, err
+		return versions.FrontendAccess{}, err
 	}
 	outcome := "reused"
 	if !covers(batch, assets, frontend.SessionExpiresAt.Add(batchExpiryMargin)) {
 		if batch, err = s.signBatch(ctx, versionID, *frontend.ObjectKey, assets); err != nil {
 			accessGranted.Inc(ctx, accessOutcomeLabel.Value("sign_failed"))
-			return sessionpkg.FrontendAccess{}, err
+			return versions.FrontendAccess{}, err
 		}
 		outcome = "signed"
 	}
 	accessGranted.Inc(ctx, accessOutcomeLabel.Value(outcome))
 
 	access.URL, access.ExpiresAt = batch.FrontendURL, batch.ExpiresAt.UTC()
-	access.Assets = make([]sessionpkg.FrontendAsset, len(assets))
+	access.Assets = make([]versions.FrontendAsset, len(assets))
 	for i, asset := range assets {
-		access.Assets[i] = sessionpkg.FrontendAsset{
+		access.Assets[i] = versions.FrontendAsset{
 			Key: asset.Key, Type: asset.Type, MIMEType: asset.MIMEType, SHA256: asset.SHA256, Size: asset.Size,
 			URL: batch.AssetURLs[asset.Key],
 		}
@@ -132,25 +133,25 @@ func (s *Service) FrontendAccess(ctx context.Context, sessionUUID string) (sessi
 // pinnedFrontend checks that the Session's pinned version can be delivered
 // and returns its access without URLs, and the version's id. A version that
 // cannot is broken data: a Session is only ever pinned to an executable one.
-func pinnedFrontend(ctx context.Context, sessionUUID string, frontend *internalrepo.Frontend) (sessionpkg.FrontendAccess, int64, error) {
+func pinnedFrontend(ctx context.Context, sessionUUID string, frontend *internalrepo.Frontend) (versions.FrontendAccess, int64, error) {
 	if frontend.GameVersionID == nil || frontend.Status == nil {
 		monitoring.Alert(ctx, "play session is pinned to a game version that does not exist")
-		return sessionpkg.FrontendAccess{}, 0, fmt.Errorf("session %s is pinned to a missing game version", sessionUUID)
+		return versions.FrontendAccess{}, 0, fmt.Errorf("session %s is pinned to a missing game version", sessionUUID)
 	}
 	if !gameversion.Status(*frontend.Status).AllowsSessions() {
 		monitoring.Alert(ctx, "play session is pinned to a game version that is not executable")
-		return sessionpkg.FrontendAccess{}, 0, fmt.Errorf("game version of session %s is %s, not executable", sessionUUID, *frontend.Status)
+		return versions.FrontendAccess{}, 0, fmt.Errorf("game version of session %s is %s, not executable", sessionUUID, *frontend.Status)
 	}
 	if frontend.ObjectKey == nil || frontend.SHA256 == nil {
 		monitoring.Alert(ctx, "play executable game version has no frontend package")
-		return sessionpkg.FrontendAccess{}, 0, fmt.Errorf("game version of session %s has no frontend package", sessionUUID)
+		return versions.FrontendAccess{}, 0, fmt.Errorf("game version of session %s has no frontend package", sessionUUID)
 	}
 	viewport, ok := viewportOf(frontend.AspectRatio)
 	if !ok {
 		monitoring.Alert(ctx, "play executable game version has no offered aspect ratio")
-		return sessionpkg.FrontendAccess{}, 0, fmt.Errorf("game version of session %s has no offered aspect ratio", sessionUUID)
+		return versions.FrontendAccess{}, 0, fmt.Errorf("game version of session %s has no offered aspect ratio", sessionUUID)
 	}
-	return sessionpkg.FrontendAccess{SHA256: *frontend.SHA256, Viewport: viewport}, *frontend.GameVersionID, nil
+	return versions.FrontendAccess{SHA256: *frontend.SHA256, Viewport: viewport}, *frontend.GameVersionID, nil
 }
 
 // deliveredAsset is an asset whose object is stored, so clients may load it.
@@ -226,13 +227,13 @@ func (s *Service) signBatch(ctx context.Context, versionID int64, frontendKey st
 
 // viewportOf is the viewport of a stored aspect ratio; ok is false when there
 // is none or Playhoot does not offer it.
-func viewportOf(aspectRatio *string) (viewport sessionpkg.Viewport, ok bool) {
+func viewportOf(aspectRatio *string) (viewport versions.Viewport, ok bool) {
 	if aspectRatio == nil {
-		return sessionpkg.Viewport{}, false
+		return versions.Viewport{}, false
 	}
 	resolution, ok := gameversion.AspectRatio(*aspectRatio).Resolution()
 	if !ok {
-		return sessionpkg.Viewport{}, false
+		return versions.Viewport{}, false
 	}
-	return sessionpkg.Viewport{AspectRatio: *aspectRatio, Width: resolution.Width, Height: resolution.Height}, true
+	return versions.Viewport{AspectRatio: *aspectRatio, Width: resolution.Width, Height: resolution.Height}, true
 }

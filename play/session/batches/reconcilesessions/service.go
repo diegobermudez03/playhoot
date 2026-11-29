@@ -19,7 +19,7 @@ import (
 	"github.com/diegobermudez03/playhoot/play/session/batches/reconcilesessions/internal/repo"
 	"github.com/diegobermudez03/playhoot/play/session/internal/business/endcause"
 	"github.com/diegobermudez03/playhoot/play/session/internal/business/reconciliation"
-	"github.com/diegobermudez03/playhoot/play/session/internal/business/sessionstatus"
+	"github.com/diegobermudez03/playhoot/play/internal/business/sessionstatus"
 	"github.com/diegobermudez03/playhoot/utils"
 )
 

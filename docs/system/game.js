@@ -33,7 +33,7 @@ PH.table({
   id: 'game.games', domain: 'game', status: 'implemented',
   name: 'games',
   summary: 'One row per game: its card and who owns it.',
-  purpose: 'The game as its owner sees it: card text, visibility and whether it was ever published.',
+  purpose: 'The game as its owner sees it: card text, which version its new Sessions use, and whether it was ever published.',
   columns: [
     { name: 'id', type: 'bigserial', note: 'Internal key.' },
     { name: 'uuid', type: 'uuid', note: 'External identifier used by other domains.' },
@@ -43,7 +43,7 @@ PH.table({
     { name: 'published_at', type: 'timestamptz', note: 'Set once, at the first approved publication (re-specified by H4; today the first publish writes it).' },
     { name: 'category_id', type: 'bigint', note: 'H4 (planned): the one category of the working card; empty until chosen.' },
     { name: 'academic', type: 'boolean', note: 'H4 (planned): the academic mark, written by an approved publication (B: teacher games).' },
-    { name: 'chosen_version_uuid', type: 'uuid', note: 'H4 (planned): the EXECUTABLE version the owner chose for new Sessions; empty = unavailable (P04§5). History in game_version_choices.' },
+    { name: 'chosen_version_uuid', type: 'uuid', note: 'The EXECUTABLE version the owner chose for new Sessions; empty = unavailable (P04§5). History in game_version_choices.' },
     { name: 'offered_publication_id', type: 'bigint', note: 'H4 (planned): the approved combination Discovery currently offers — the chosen version\'s approval if it has one, else the latest approved (P04§4); recomputed on approval, version switch and withdrawal (D-045). Empty = not public.' },
     { name: 'discovery_withdrawn_at', type: 'timestamptz', note: 'H4 (planned): the owner unpublished; cleared by re-offering. History in game_offering_changes.' },
     { name: 'blocked_at', type: 'timestamptz', note: 'H4 (planned): administrative block in force; cleared by unblock. History in game_blocks.' },
@@ -57,7 +57,7 @@ PH.table({
     'UNIQUE (uuid)', 'partial (owner_uuid) while not deleted',
     'H4 (planned): partial (popularity_score DESC, id) and (category_id, popularity_score DESC) while offered_publication_id IS NOT NULL, not blocked, not withdrawn, not deleted (the Discovery scan)'
   ],
-  history: 'Change table game_histories: name, description, category, academic, published. Offering changes in game_offering_changes; blocks in game_blocks. Write-once: deleted_at. H4 drops the columns visibility, template_allowed and template_featured (migration edited in place, D-046/D-047): the publication rows, the template grants and the featured-template rows replace them.',
+  history: 'Change table game_histories: name, description, category, academic, published. Offering changes in game_offering_changes; blocks in game_blocks. Version choices in game_version_choices. Write-once: deleted_at. T-401 dropped visibility (public is now having an offered publication); T-404 drops template_allowed and template_featured (D-046/D-047).',
   references: [
     { column: 'owner_uuid', to: 'identity user' },
     { column: 'category_id', to: 'game.game_categories' },
@@ -73,14 +73,13 @@ var EDITION_LIFECYCLE = {
 PH.table({
   id: 'game.game_histories', domain: 'game', status: 'implemented',
   name: 'game_histories',
-  summary: 'Every change to a game\'s name, description, visibility or published flag.',
-  purpose: 'Append-only; creation records all fields, later rows only the ones that changed. H4 (planned): the visibility column goes with games.visibility; category and academic changes are recorded here instead (migration edited in place).',
+  summary: 'Every change to a game\'s name, description or published flag.',
+  purpose: 'Append-only; creation records all fields, later rows only the ones that changed. T-401 dropped the visibility column with games.visibility; category and academic changes are recorded here instead (migration edited in place).',
   columns: [
     { name: 'id', type: 'bigserial', note: '' },
     { name: 'game_id', type: 'bigint', note: '' },
     { name: 'name', type: 'text', note: 'Empty if unchanged.' },
     { name: 'description', type: 'text', note: 'Empty if unchanged.' },
-    { name: 'visibility', type: 'text', note: 'Empty if unchanged.' },
     { name: 'is_published', type: 'boolean', note: 'Only on the row that changes it.' },
     { name: 'created_at', type: 'timestamptz', note: '' }
   ],
@@ -260,16 +259,16 @@ PH.operation({
 });
 
 PH.operation({
-  id: 'game.resolve-playable-version', domain: 'game', kind: 'usecase', effect: 'read', status: 'planned',
+  id: 'game.resolve-playable-version', domain: 'game', kind: 'usecase', effect: 'read', status: 'implemented',
   name: 'ResolvePlayableVersion',
   summary: 'Decides whether a caller may start a Session of a game and which version it pins (D-045). Replaces check-playability and check-visibility (T-401).',
   reads: ['game.games', 'game.game_publications'],
   writes: [],
   rules: [
-    'A deleted or blocked game is not playable by anyone; a block refuses the owner too (P04§6).',
-    'The owner plays the version chosen for new Sessions (games.chosen_version_uuid); none chosen answers game_unavailable.',
-    'Anyone else plays only through the offered publication: its version, exactly as reviewed (P04§4). No offering, or withdrawn, answers not available.',
-    'The answer carries the version uuid the Session must pin; play.session no longer resolves it (P15§2).'
+    'A deleted game is not playable by anyone; T-402 adds the block, which refuses the owner too (P04§6).',
+    'The owner plays the version chosen for new Sessions (games.chosen_version_uuid); none chosen answers unavailable.',
+    'Anyone else plays it only while the game is public. T-401 still reads the old published mark; T-402 replaces it with the offered publication\'s version, exactly as reviewed (P04§4).',
+    'The answer carries the version uuid the Session must pin; play.session no longer resolves it (P15§2). Unknown, deleted and unchosen are deliberately not told apart.'
   ],
   sources: ['P04§4-6', 'P15§2', 'D-045']
 });
@@ -622,7 +621,7 @@ PH.table({
 });
 
 PH.table({
-  id: 'game.game_version_choices', domain: 'game', status: 'planned',
+  id: 'game.game_version_choices', domain: 'game', status: 'implemented',
   name: 'game_version_choices',
   summary: 'Every change of the version chosen for new Sessions, including making the game unavailable.',
   purpose: 'Append-only history behind games.chosen_version_uuid (P04§5).',
@@ -643,17 +642,20 @@ PH.table({
 });
 
 PH.operation({
-  id: 'game.check-ownership', domain: 'game', kind: 'usecase', effect: 'read', status: 'planned',
+  id: 'game.check-ownership', domain: 'game', kind: 'usecase', effect: 'read', status: 'implemented',
   name: 'CheckOwnership',
   summary: 'Authorizes the owner of a game with no further condition — unlike find-editable-version, which needs an open edition.',
   reads: ['game.games'],
   writes: [],
-  rules: ['Found only if the game exists, is not deleted and the caller owns it.'],
+  rules: [
+    'Found only if the game exists, is not deleted and the caller owns it.',
+    'The answer carries the version the game\'s new Sessions use, which the version history and the switch both need.'
+  ],
   sources: []
 });
 
 PH.operation({
-  id: 'game.choose-version', domain: 'game', kind: 'usecase', effect: 'write', status: 'planned',
+  id: 'game.choose-version', domain: 'game', kind: 'usecase', effect: 'write', status: 'implemented',
   name: 'ChooseVersion / ClearChosenVersion',
   summary: 'Records which EXECUTABLE version new Sessions use — or that the game is unavailable — and recomputes the offering (P04§5).',
   reads: ['game.games', 'game.game_publications'],
@@ -661,8 +663,8 @@ PH.operation({
   rules: [
     'The orchestrator verified the version in play.versions (EXECUTABLE, same game) before this lands; browser values alone never choose (P15§5).',
     'Changing the choice never touches waiting or running Sessions nor their replays (P04§3).',
-    'The offering follows the choice: a chosen version with a retained approval is offered without a new review; one without keeps the previously approved combination in Discovery (P04§4-5, D-045).',
-    'Idempotent; every change appends its choice row.'
+    'The offering follows the choice: a chosen version with a retained approval is offered without a new review; one without keeps the previously approved combination in Discovery (P04§4-5, D-045). T-402 adds that recomputation; T-401 only records the choice.',
+    'Idempotent: choosing the version already chosen appends nothing. Every real change appends its choice row, with the user who asked, or none when the platform chose (the default of finishing a version).'
   ],
   sources: ['P04§3-5']
 });

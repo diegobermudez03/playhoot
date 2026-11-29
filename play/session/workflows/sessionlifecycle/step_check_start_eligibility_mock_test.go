@@ -13,7 +13,7 @@ import (
 	context "context"
 	reflect "reflect"
 
-	objectstore "github.com/diegobermudez03/playhoot/play/session/internal/objectstore"
+	objectstore "github.com/diegobermudez03/playhoot/play/internal/objectstore"
 	repo "github.com/diegobermudez03/playhoot/play/session/workflows/sessionlifecycle/internal/repo"
 	gomock "go.uber.org/mock/gomock"
 )

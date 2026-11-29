@@ -24,7 +24,6 @@ type seededGame struct {
 	Name        string
 	Description string
 	OwnerUUID   string
-	Visibility  string
 	DeletedAt   *time.Time
 }
 
@@ -50,7 +49,7 @@ func TestFindGameEditing(t *testing.T) {
 	repo := New(db)
 	seedGame := func(t *testing.T, db *gorm.DB, deleted bool, statuses ...string) (seededGame, []string) {
 		t.Helper()
-		game := seededGame{UUID: uuid.NewString(), OwnerUUID: uuid.NewString(), Visibility: "private"}
+		game := seededGame{UUID: uuid.NewString(), OwnerUUID: uuid.NewString()}
 		if deleted {
 			now := time.Now()
 			game.DeletedAt = &now

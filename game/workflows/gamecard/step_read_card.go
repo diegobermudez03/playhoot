@@ -61,7 +61,7 @@ func (m *Manager) ReadCard(ctx context.Context, ownerUUID string, gameUUID strin
 	}
 	read := game.Card{
 		GameUUID: found.UUID, Name: found.Name, Description: found.Description,
-		Visibility: game.VisibilityType(found.Visibility), Published: found.PublishedAt != nil,
+		Published: found.PublishedAt != nil,
 		PublishedAt: found.PublishedAt, Editing: facts.Editing, Publishing: facts.Publishing,
 		Photos: []game.CardImage{},
 	}

@@ -1,6 +1,7 @@
 package gameauthoring
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"testing"
 
@@ -8,7 +9,6 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/diegobermudez03/playhoot/game"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 const (
@@ -26,8 +26,8 @@ func TestCreateGameFromATemplate(t *testing.T) {
 		gomock.InOrder(
 			deps.templates.EXPECT().FindTemplate(ctx, testTemplateGame).Return(found, nil),
 			deps.games.EXPECT().CreateGame(ctx, testUserUUID, "Quiz", testKey, source).Return(game.CreatedGame{GameUUID: testGameUUID, EditionVersionUUID: testVersionUUID}, nil),
-			deps.drafts.EXPECT().CreateDraftVersion(ctx, testGameUUID, testVersionUUID, sessionpkg.DraftStart{FromVersionUUID: testTemplateVersion, TemplateGameUUID: testTemplateGame}).
-				Return(sessionpkg.DraftVersion{Outcome: sessionpkg.DraftCreated, Revision: 1}, nil),
+			deps.drafts.EXPECT().CreateDraftVersion(ctx, testGameUUID, testVersionUUID, versions.DraftStart{FromVersionUUID: testTemplateVersion, TemplateGameUUID: testTemplateGame}).
+				Return(versions.DraftVersion{Outcome: versions.DraftCreated, Revision: 1}, nil),
 		)
 
 		created, err := manager.CreateGame(ctx, testUserUUID, "Quiz", testKey, testTemplateGame, "")
@@ -52,8 +52,8 @@ func TestARepairStartsFromTheSameTemplate(t *testing.T) {
 	editable := game.EditableVersion{Outcome: game.EditableVersionFound, VersionUUID: testVersionUUID, Template: &game.TemplateSource{GameUUID: testTemplateGame, VersionUUID: testTemplateVersion}}
 	gomock.InOrder(
 		deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(editable, nil),
-		deps.drafts.EXPECT().CreateDraftVersion(ctx, testGameUUID, testVersionUUID, sessionpkg.DraftStart{FromVersionUUID: testTemplateVersion, TemplateGameUUID: testTemplateGame}).
-			Return(sessionpkg.DraftVersion{Outcome: sessionpkg.DraftCreated, Revision: 1}, nil),
+		deps.drafts.EXPECT().CreateDraftVersion(ctx, testGameUUID, testVersionUUID, versions.DraftStart{FromVersionUUID: testTemplateVersion, TemplateGameUUID: testTemplateGame}).
+			Return(versions.DraftVersion{Outcome: versions.DraftCreated, Revision: 1}, nil),
 	)
 
 	outcome, err := manager.EnsureDraft(ctx, testUserUUID, testGameUUID)
@@ -66,11 +66,11 @@ func TestUseTemplate(t *testing.T) {
 	ctx := context.Background()
 	found := game.Template{Outcome: game.TemplateFound, GameUUID: testTemplateGame, VersionUUID: testTemplateVersion}
 	editable := game.EditableVersion{Outcome: game.EditableVersionFound, VersionUUID: testVersionUUID}
-	template := sessionpkg.DraftTemplate{GameUUID: testTemplateGame, VersionUUID: testTemplateVersion}
+	template := versions.DraftTemplate{GameUUID: testTemplateGame, VersionUUID: testTemplateVersion}
 
 	t.Run("switches_the_draft_to_the_template", func(t *testing.T) {
 		manager, deps := newTestManager(t)
-		applied := sessionpkg.DraftChangeResult{Outcome: sessionpkg.DraftChangeApplied, Revision: 4}
+		applied := versions.DraftChangeResult{Outcome: versions.DraftChangeApplied, Revision: 4}
 		gomock.InOrder(
 			deps.templates.EXPECT().FindTemplate(ctx, testTemplateGame).Return(found, nil),
 			deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(editable, nil),
@@ -88,7 +88,7 @@ func TestUseTemplate(t *testing.T) {
 		gomock.InOrder(
 			deps.templates.EXPECT().FindTemplate(ctx, testTemplateGame).Return(found, nil),
 			deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(editable, nil),
-			deps.drafts.EXPECT().ApplyTemplate(ctx, testVersionUUID, template, int64(3), testKey, "mcp").Return(sessionpkg.DraftChangeResult{}, sessionpkg.ErrDraftTemplateNotFound),
+			deps.drafts.EXPECT().ApplyTemplate(ctx, testVersionUUID, template, int64(3), testKey, "mcp").Return(versions.DraftChangeResult{}, versions.ErrDraftTemplateNotFound),
 		)
 
 		_, err := manager.UseTemplate(ctx, testUserUUID, testGameUUID, testTemplateGame, 3, testKey, "mcp")

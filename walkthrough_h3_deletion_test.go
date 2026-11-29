@@ -123,7 +123,7 @@ func seedGame(t *testing.T, db *gorm.DB, ownerUUID string) string {
 	t.Helper()
 	gameUUID := uuid.NewString()
 	require.NoError(t, db.Exec(`
-		INSERT INTO games (uuid, name, description, owner_uuid, visibility) VALUES (?, 'A game', '', ?, 'draft')`,
+		INSERT INTO games (uuid, name, description, owner_uuid) VALUES (?, 'A game', '', ?)`,
 		gameUUID, ownerUUID,
 	).Error)
 	return gameUUID

@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -384,7 +385,7 @@ func callerOf(req *sdk.CallToolRequest) (games.Caller, error) {
 	if err != nil {
 		return games.Caller{}, err
 	}
-	return games.Caller{UserUUID: user, Origin: sessionpkg.DraftOriginMCP}, nil
+	return games.Caller{UserUUID: user, Origin: versions.DraftOriginMCP}, nil
 }
 
 // markdown is a tool's result for a guide page: its Markdown as is (no JSON

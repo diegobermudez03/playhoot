@@ -1,6 +1,7 @@
 package liveconnection
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"fmt"
@@ -29,7 +30,7 @@ type sessionStarter interface {
 // frontendSigner grants a Session's clients access to its game version's
 // frontend package and assets.
 type frontendSigner interface {
-	FrontendAccess(ctx context.Context, sessionUUID string) (sessionpkg.FrontendAccess, error)
+	FrontendAccess(ctx context.Context, sessionUUID string) (versions.FrontendAccess, error)
 }
 
 // maxStartRuns is how many times a game's start runs before a script failure
@@ -239,7 +240,7 @@ func (c *sessionController) adoptRunningSession(ctx context.Context) (runtime.St
 	return runtime.StartAlreadyStarted, nil
 }
 
-func frontendOf(access sessionpkg.FrontendAccess) runtime.GameFrontend {
+func frontendOf(access versions.FrontendAccess) runtime.GameFrontend {
 	assets := make([]runtime.GameAsset, len(access.Assets))
 	for i, asset := range access.Assets {
 		assets[i] = runtime.GameAsset{Key: asset.Key, Type: asset.Type, MIMEType: asset.MIMEType, SHA256: asset.SHA256, Size: asset.Size, URL: asset.URL}

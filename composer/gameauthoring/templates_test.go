@@ -1,6 +1,7 @@
 package gameauthoring
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"testing"
 
@@ -9,7 +10,6 @@ import (
 
 	"github.com/diegobermudez03/playhoot/discovery"
 	"github.com/diegobermudez03/playhoot/game"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 const (
@@ -42,7 +42,7 @@ func TestInspectTemplate(t *testing.T) {
 	code := "export default 1"
 	project := `{"format":"playhoot.project.v1","config":{"rounds":{"type":"number"}}}`
 	values := `{"format":"playhoot.config.v1","values":{"rounds":5}}`
-	snapshot := sessionpkg.DraftSnapshot{Revision: 9, Files: []sessionpkg.DraftFile{
+	snapshot := versions.DraftSnapshot{Revision: 9, Files: []versions.DraftFile{
 		{Path: "brief.json", SHA256: "b", Size: int64(len(brief)), Content: &brief},
 		{Path: "config.json", SHA256: "c", Size: int64(len(values)), Content: &values},
 		{Path: "game.project.json", SHA256: "p", Size: int64(len(project)), Content: &project},
@@ -53,7 +53,7 @@ func TestInspectTemplate(t *testing.T) {
 		manager, deps := newTestManager(t)
 		deps.templates.EXPECT().FindTemplate(ctx, testTemplateGame).Return(found, nil)
 		deps.drafts.EXPECT().ReadDraft(ctx, testTemplateVersion, int64(0), true).Return(snapshot, nil)
-		deps.drafts.EXPECT().ReadBuild(ctx, testTemplateVersion, int64(9), gomock.Any()).Return(sessionpkg.DraftBuild{Manifest: []byte(`{"players":{"min":1,"max":30}}`)}, nil)
+		deps.drafts.EXPECT().ReadBuild(ctx, testTemplateVersion, int64(9), gomock.Any()).Return(versions.DraftBuild{Manifest: []byte(`{"players":{"min":1,"max":30}}`)}, nil)
 
 		read, err := manager.InspectTemplate(ctx, testTemplateGame)
 

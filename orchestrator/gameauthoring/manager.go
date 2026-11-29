@@ -26,14 +26,17 @@ type Manager struct {
 	versions     versionPublisher
 	cards        cardNamer
 	templates    templateFinder
+	choices      versionChooser
+	owners       gameOwnershipChecker
+	versionFacts versionFactsReader
 }
 
 // New constructs a Manager from Compliance's market-and-age gate; Game
-// Management's game creation, edit authorization, releases, card and
-// templates; Play's version being built, previews and freezing; and
-// Identity's links an AI uses for a game.
-func New(market *marketgate.Gate, games gameCreator, editions editableVersionFinder, drafts draftWriter, links resourceLinkWriter, previews previewStarter, publications gamePublisher, versions versionPublisher, cards cardNamer, templates templateFinder) *Manager {
-	return &Manager{market: market, games: games, editions: editions, drafts: drafts, links: links, previews: previews, publications: publications, versions: versions, cards: cards, templates: templates}
+// Management's game creation, edit authorization, releases, card, templates,
+// ownership and version choice; Play's version being built, previews,
+// freezing and version facts; and Identity's links an AI uses for a game.
+func New(market *marketgate.Gate, games gameCreator, editions editableVersionFinder, drafts draftWriter, links resourceLinkWriter, previews previewStarter, publications gamePublisher, versions versionPublisher, cards cardNamer, templates templateFinder, choices versionChooser, owners gameOwnershipChecker, versionFacts versionFactsReader) *Manager {
+	return &Manager{market: market, games: games, editions: editions, drafts: drafts, links: links, previews: previews, publications: publications, versions: versions, cards: cards, templates: templates, choices: choices, owners: owners, versionFacts: versionFacts}
 }
 
 // editableVersionFinder is Game Management's decision of whether a user may

@@ -9,12 +9,13 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
+	"github.com/diegobermudez03/playhoot/game"
 	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 func TestCreateSession(t *testing.T) {
 	type dependencies struct {
-		games    *MockgamePlayabilityChecker
+		games    *MockplayableVersionResolver
 		sessions *MocksessionCreator
 	}
 	type test struct {
@@ -33,6 +34,9 @@ func TestCreateSession(t *testing.T) {
 		gameUUID = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
 		key      = "key-1"
 	)
+	const versionUUID = "8ab1f3c2-7f22-4c6f-9d5e-2c1a0b4f6e11"
+	playable := game.PlayableVersion{Outcome: game.PlayableFound, VersionUUID: versionUUID}
+	unavailable := game.PlayableVersion{Outcome: game.PlayableUnavailable}
 	expiresAt := time.Date(2026, 10, 15, 12, 30, 0, 0, time.UTC)
 	created := sessionpkg.CreateSessionResult{
 		Outcome:     sessionpkg.CreateSessionCreated,
@@ -44,24 +48,24 @@ func TestCreateSession(t *testing.T) {
 	tests := map[string]func(t *testing.T, deps dependencies) test{
 		"session_created_when_game_is_playable": func(t *testing.T, deps dependencies) test {
 			ctx := context.Background()
-			deps.games.EXPECT().IsPlayable(ctx, gameUUID, userUUID).Return(true, nil)
-			deps.sessions.EXPECT().CreateSession(ctx, userUUID, gameUUID, key).Return(created, nil)
+			deps.games.EXPECT().ResolvePlayableVersion(ctx, gameUUID, userUUID).Return(playable, nil)
+			deps.sessions.EXPECT().CreateSession(ctx, userUUID, gameUUID, versionUUID, key).Return(created, nil)
 			return test{
 				ctx: ctx, userUUID: userUUID, gameUUID: gameUUID, idempotencyKey: key,
 				expectedResult: created,
 			}
 		},
-		"game_not_playable_does_not_create_a_session": func(t *testing.T, deps dependencies) test {
+		"an_unavailable_game_does_not_create_a_session": func(t *testing.T, deps dependencies) test {
 			ctx := context.Background()
-			deps.games.EXPECT().IsPlayable(ctx, gameUUID, userUUID).Return(false, nil)
+			deps.games.EXPECT().ResolvePlayableVersion(ctx, gameUUID, userUUID).Return(unavailable, nil)
 			return test{
 				ctx: ctx, userUUID: userUUID, gameUUID: gameUUID, idempotencyKey: key,
 				expectedResult: sessionpkg.CreateSessionResult{Outcome: sessionpkg.CreateSessionGameUnavailable},
 			}
 		},
-		"playability_check_fails": func(t *testing.T, deps dependencies) test {
+		"resolving_the_playable_version_fails": func(t *testing.T, deps dependencies) test {
 			ctx := context.Background()
-			deps.games.EXPECT().IsPlayable(ctx, gameUUID, userUUID).Return(false, errors.New("game store down"))
+			deps.games.EXPECT().ResolvePlayableVersion(ctx, gameUUID, userUUID).Return(game.PlayableVersion{}, errors.New("game store down"))
 			return test{
 				ctx: ctx, userUUID: userUUID, gameUUID: gameUUID, idempotencyKey: key,
 				expectErr: true,
@@ -70,8 +74,8 @@ func TestCreateSession(t *testing.T) {
 		"session_declines_the_game": func(t *testing.T, deps dependencies) test {
 			ctx := context.Background()
 			declined := sessionpkg.CreateSessionResult{Outcome: sessionpkg.CreateSessionGameUnavailable}
-			deps.games.EXPECT().IsPlayable(ctx, gameUUID, userUUID).Return(true, nil)
-			deps.sessions.EXPECT().CreateSession(ctx, userUUID, gameUUID, key).Return(declined, nil)
+			deps.games.EXPECT().ResolvePlayableVersion(ctx, gameUUID, userUUID).Return(playable, nil)
+			deps.sessions.EXPECT().CreateSession(ctx, userUUID, gameUUID, versionUUID, key).Return(declined, nil)
 			return test{
 				ctx: ctx, userUUID: userUUID, gameUUID: gameUUID, idempotencyKey: key,
 				expectedResult: declined,
@@ -79,8 +83,8 @@ func TestCreateSession(t *testing.T) {
 		},
 		"session_reports_idempotency_conflict": func(t *testing.T, deps dependencies) test {
 			ctx := context.Background()
-			deps.games.EXPECT().IsPlayable(ctx, gameUUID, userUUID).Return(true, nil)
-			deps.sessions.EXPECT().CreateSession(ctx, userUUID, gameUUID, key).Return(sessionpkg.CreateSessionResult{}, sessionpkg.ErrIdempotencyConflict)
+			deps.games.EXPECT().ResolvePlayableVersion(ctx, gameUUID, userUUID).Return(playable, nil)
+			deps.sessions.EXPECT().CreateSession(ctx, userUUID, gameUUID, versionUUID, key).Return(sessionpkg.CreateSessionResult{}, sessionpkg.ErrIdempotencyConflict)
 			return test{
 				ctx: ctx, userUUID: userUUID, gameUUID: gameUUID, idempotencyKey: key,
 				expectErr: true, expectedErrorIs: sessionpkg.ErrIdempotencyConflict,
@@ -88,8 +92,8 @@ func TestCreateSession(t *testing.T) {
 		},
 		"session_creation_fails": func(t *testing.T, deps dependencies) test {
 			ctx := context.Background()
-			deps.games.EXPECT().IsPlayable(ctx, gameUUID, userUUID).Return(true, nil)
-			deps.sessions.EXPECT().CreateSession(ctx, userUUID, gameUUID, key).Return(sessionpkg.CreateSessionResult{}, errors.New("database down"))
+			deps.games.EXPECT().ResolvePlayableVersion(ctx, gameUUID, userUUID).Return(playable, nil)
+			deps.sessions.EXPECT().CreateSession(ctx, userUUID, gameUUID, versionUUID, key).Return(sessionpkg.CreateSessionResult{}, errors.New("database down"))
 			return test{
 				ctx: ctx, userUUID: userUUID, gameUUID: gameUUID, idempotencyKey: key,
 				expectErr: true,
@@ -101,7 +105,7 @@ func TestCreateSession(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			deps := dependencies{
-				games:    NewMockgamePlayabilityChecker(ctrl),
+				games:    NewMockplayableVersionResolver(ctrl),
 				sessions: NewMocksessionCreator(ctrl),
 			}
 			tc := setup(t, deps)

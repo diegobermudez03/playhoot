@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/diegobermudez03/playhoot/play/session/internal/business/endcause"
-	"github.com/diegobermudez03/playhoot/play/session/internal/business/sessionstatus"
+	"github.com/diegobermudez03/playhoot/play/internal/business/sessionstatus"
 )
 
 func TestCauseFor(t *testing.T) {

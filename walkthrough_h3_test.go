@@ -28,10 +28,9 @@ import (
 	"github.com/diegobermudez03/playhoot/orchestrator/accountcleanup"
 	"github.com/diegobermudez03/playhoot/orchestrator/gameauthoring"
 	"github.com/diegobermudez03/playhoot/orchestrator/marketgate"
-	"github.com/diegobermudez03/playhoot/play/session/buildsignal"
-	"github.com/diegobermudez03/playhoot/play/session/storage"
+	"github.com/diegobermudez03/playhoot/play/storage"
 	"github.com/diegobermudez03/playhoot/play/session/usecases/anonymizeuser"
-	"github.com/diegobermudez03/playhoot/play/session/workflows/versiondrafting"
+	"github.com/diegobermudez03/playhoot/play/versions/workflows/versiondrafting"
 	"github.com/diegobermudez03/playhoot/utils/txqueue"
 )
 
@@ -108,8 +107,8 @@ func TestH3Walkthrough(t *testing.T) {
 	gate := marketgate.New(s.declarations)
 	store, _, err := storage.Open(ctx, "", "")
 	require.NoError(t, err)
-	drafts := versiondrafting.New(db, store, buildsignal.New())
-	authoring := gameauthoring.New(gate, s.games, nil, drafts, nil, nil, s.games, drafts, nil, findtemplate.New(db))
+	drafts := versiondrafting.New(db, store, s.versionsQ)
+	authoring := gameauthoring.New(gate, s.games, nil, drafts, nil, nil, s.games, drafts, nil, findtemplate.New(db), nil, nil, nil)
 
 	// signInByCode asks for a code and submits it, as a person does.
 	signInByCode := func(t *testing.T, address string, guest identity.Credentials) identity.Credentials {

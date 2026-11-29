@@ -1,6 +1,7 @@
 package liveconnection
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"encoding/json"
 	"sync"
@@ -11,7 +12,6 @@ import (
 
 	"github.com/diegobermudez03/playhoot/play/runtime"
 	"github.com/diegobermudez03/playhoot/play/runtime/sandbox"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 const (
@@ -112,30 +112,30 @@ func (g *tapGame) snapshot() tapState {
 // previews ended.
 type recordedPreviews struct {
 	mu      sync.Mutex
-	opening sessionpkg.PreviewOpening
-	preview sessionpkg.Preview
-	ends    []sessionpkg.PreviewEndReason
+	opening versions.PreviewOpening
+	preview versions.Preview
+	ends    []versions.PreviewEndReason
 }
 
-func (r *recordedPreviews) OpenPreview(context.Context, string, string, int64, int) (sessionpkg.PreviewOpening, error) {
+func (r *recordedPreviews) OpenPreview(context.Context, string, string, int64, int) (versions.PreviewOpening, error) {
 	return r.opening, nil
 }
 
-func (r *recordedPreviews) EndPreview(_ context.Context, _ string, reason sessionpkg.PreviewEndReason) (bool, error) {
+func (r *recordedPreviews) EndPreview(_ context.Context, _ string, reason versions.PreviewEndReason) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.ends = append(r.ends, reason)
 	return true, nil
 }
 
-func (r *recordedPreviews) FindPreview(context.Context, string) (sessionpkg.Preview, error) {
+func (r *recordedPreviews) FindPreview(context.Context, string) (versions.Preview, error) {
 	return r.preview, nil
 }
 
-func (r *recordedPreviews) endedWith() []sessionpkg.PreviewEndReason {
+func (r *recordedPreviews) endedWith() []versions.PreviewEndReason {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return append([]sessionpkg.PreviewEndReason(nil), r.ends...)
+	return append([]versions.PreviewEndReason(nil), r.ends...)
 }
 
 // manualClock is a clock the test moves.
@@ -156,16 +156,16 @@ func (c *manualClock) advance(by time.Duration) {
 	c.now = c.now.Add(by)
 }
 
-func previewOpening(players ...string) sessionpkg.PreviewOpening {
-	return sessionpkg.PreviewOpening{
-		Outcome: sessionpkg.PreviewOpened, PreviewUUID: testPreviewUUID, Revision: 7, Participants: players,
+func previewOpening(players ...string) versions.PreviewOpening {
+	return versions.PreviewOpening{
+		Outcome: versions.PreviewOpened, PreviewUUID: testPreviewUUID, Revision: 7, Participants: players,
 		GameVersionUUID: "version-1", Script: []byte("built script"), ScriptProfile: "sdk-v1",
-		Manifest: sessionpkg.RuntimeManifest{
+		Manifest: versions.RuntimeManifest{
 			MinPlayers: 1, MaxPlayers: 4, Update: true,
-			Inputs:   []sessionpkg.RuntimeInput{{Name: "boost", Type: "boolean"}},
-			Commands: []sessionpkg.RuntimeCommand{{Name: "tap"}},
+			Inputs:   []versions.RuntimeInput{{Name: "boost", Type: "boolean"}},
+			Commands: []versions.RuntimeCommand{{Name: "tap"}},
 		},
-		Frontend:  sessionpkg.FrontendAccess{URL: "https://storage/client.html", SHA256: "abc", Viewport: sessionpkg.Viewport{AspectRatio: "16:9", Width: 1920, Height: 1080}},
+		Frontend:  versions.FrontendAccess{URL: "https://storage/client.html", SHA256: "abc", Viewport: versions.Viewport{AspectRatio: "16:9", Width: 1920, Height: 1080}},
 		ExpiresAt: time.Now().Add(time.Hour),
 	}
 }
@@ -176,7 +176,7 @@ func startedPreview(t *testing.T, game *tapGame, store *recordedPreviews, clock 
 	t.Helper()
 	ctx := context.Background()
 	store.opening = previewOpening(players...)
-	store.preview = sessionpkg.Preview{UUID: testPreviewUUID, OwnerUserUUID: testOwnerUUID, ExpiresAt: clock.Now().Add(time.Hour)}
+	store.preview = versions.Preview{UUID: testPreviewUUID, OwnerUserUUID: testOwnerUUID, ExpiresAt: clock.Now().Add(time.Hour)}
 	previews := NewPreviews(0, game, store)
 	previews.resolver.deps.now = clock.Now
 	previews.resolver.deps.tickInterval = 5 * time.Millisecond
@@ -287,14 +287,14 @@ func TestPreviewEnds(t *testing.T) {
 		require.Contains(t, string(final.State), `"P1":1`)
 		end, ok := owner.Ended(ctx)
 		require.True(t, ok)
-		require.Equal(t, runtime.ConnectionEnd{Reason: runtime.EndSessionEnded, SessionStatus: previewEndedStatus, EndCause: string(sessionpkg.PreviewEndFinished)}, end)
-		require.Equal(t, []sessionpkg.PreviewEndReason{sessionpkg.PreviewEndFinished}, store.endedWith())
+		require.Equal(t, runtime.ConnectionEnd{Reason: runtime.EndSessionEnded, SessionStatus: previewEndedStatus, EndCause: string(versions.PreviewEndFinished)}, end)
+		require.Equal(t, []versions.PreviewEndReason{versions.PreviewEndFinished}, store.endedWith())
 	})
 
 	t.Run("idle_after_the_inactivity_timeout", func(t *testing.T) {
 		game, store, clock := &tapGame{}, &recordedPreviews{}, &manualClock{now: time.Now()}
 		store.opening = previewOpening("P1")
-		store.preview = sessionpkg.Preview{UUID: testPreviewUUID, OwnerUserUUID: testOwnerUUID, ExpiresAt: clock.Now().Add(time.Hour)}
+		store.preview = versions.Preview{UUID: testPreviewUUID, OwnerUserUUID: testOwnerUUID, ExpiresAt: clock.Now().Add(time.Hour)}
 		previews := NewPreviews(0, game, store)
 		previews.resolver.deps.now = clock.Now
 		previews.resolver.deps.limitsInterval = 5 * time.Millisecond
@@ -307,7 +307,7 @@ func TestPreviewEnds(t *testing.T) {
 		clock.advance(defaultInactivityTimeout)
 		end, ok := attached.Connection.Ended(ctx)
 		require.True(t, ok)
-		require.Equal(t, string(sessionpkg.PreviewEndIdle), end.EndCause)
+		require.Equal(t, string(versions.PreviewEndIdle), end.EndCause)
 	})
 
 	t.Run("by_its_owner", func(t *testing.T) {
@@ -315,7 +315,7 @@ func TestPreviewEnds(t *testing.T) {
 		_, attached := startedPreview(t, game, store, clock, "P1")
 		require.NoError(t, attached.Connection.End(ctx))
 		end, _ := attached.Connection.Ended(ctx)
-		require.Equal(t, string(sessionpkg.PreviewEndEndedByOwner), end.EndCause)
+		require.Equal(t, string(versions.PreviewEndEndedByOwner), end.EndCause)
 	})
 }
 
@@ -342,28 +342,28 @@ func TestPreviewAttach(t *testing.T) {
 	})
 
 	t.Run("a_preview_nothing_runs_is_told_ended_as_unavailable", func(t *testing.T) {
-		store := &recordedPreviews{preview: sessionpkg.Preview{UUID: testPreviewUUID, OwnerUserUUID: testOwnerUUID}}
+		store := &recordedPreviews{preview: versions.Preview{UUID: testPreviewUUID, OwnerUserUUID: testOwnerUUID}}
 		previews := NewPreviews(0, &tapGame{}, store)
 		t.Cleanup(previews.Close)
 		result, err := previews.AttachPreview(ctx, testPreviewUUID, testOwnerUUID)
 		require.NoError(t, err)
-		require.Equal(t, runtime.AttachPreviewResult{Outcome: runtime.PreviewAlreadyEnded, EndReason: string(sessionpkg.PreviewEndUnavailable)}, result)
-		require.Equal(t, []sessionpkg.PreviewEndReason{sessionpkg.PreviewEndUnavailable}, store.endedWith())
+		require.Equal(t, runtime.AttachPreviewResult{Outcome: runtime.PreviewAlreadyEnded, EndReason: string(versions.PreviewEndUnavailable)}, result)
+		require.Equal(t, []versions.PreviewEndReason{versions.PreviewEndUnavailable}, store.endedWith())
 	})
 
 	t.Run("an_ended_preview_tells_why", func(t *testing.T) {
-		store := &recordedPreviews{preview: sessionpkg.Preview{UUID: testPreviewUUID, OwnerUserUUID: testOwnerUUID, Ended: true, EndReason: sessionpkg.PreviewEndReplaced}}
+		store := &recordedPreviews{preview: versions.Preview{UUID: testPreviewUUID, OwnerUserUUID: testOwnerUUID, Ended: true, EndReason: versions.PreviewEndReplaced}}
 		previews := NewPreviews(0, &tapGame{}, store)
 		t.Cleanup(previews.Close)
 		result, err := previews.AttachPreview(ctx, testPreviewUUID, testOwnerUUID)
 		require.NoError(t, err)
-		require.Equal(t, string(sessionpkg.PreviewEndReplaced), result.EndReason)
+		require.Equal(t, string(versions.PreviewEndReplaced), result.EndReason)
 	})
 }
 
 func TestStartPreviewRefusals(t *testing.T) {
 	ctx := context.Background()
-	store := &recordedPreviews{opening: sessionpkg.PreviewOpening{Outcome: sessionpkg.PreviewInvalidPlayers, MinPlayers: 2, MaxPlayers: 4}}
+	store := &recordedPreviews{opening: versions.PreviewOpening{Outcome: versions.PreviewInvalidPlayers, MinPlayers: 2, MaxPlayers: 4}}
 	previews := NewPreviews(0, &tapGame{}, store)
 	t.Cleanup(previews.Close)
 
@@ -371,8 +371,8 @@ func TestStartPreviewRefusals(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, runtime.StartPreviewResult{Outcome: runtime.PreviewInvalidPlayers, MinPlayers: 2, MaxPlayers: 4}, result)
 
-	store.opening = sessionpkg.PreviewOpening{Outcome: sessionpkg.PreviewBuildNotReady, BuildStatus: sessionpkg.DraftBuildFailed}
+	store.opening = versions.PreviewOpening{Outcome: versions.PreviewBuildNotReady, BuildStatus: versions.DraftBuildFailed}
 	result, err = previews.StartPreview(ctx, "version-1", testOwnerUUID, 0, 1)
 	require.NoError(t, err)
-	require.Equal(t, runtime.StartPreviewResult{Outcome: runtime.PreviewBuildNotReady, BuildStatus: string(sessionpkg.DraftBuildFailed)}, result)
+	require.Equal(t, runtime.StartPreviewResult{Outcome: runtime.PreviewBuildNotReady, BuildStatus: string(versions.DraftBuildFailed)}, result)
 }

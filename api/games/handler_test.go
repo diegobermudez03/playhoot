@@ -1,6 +1,7 @@
 package games
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"fmt"
@@ -21,7 +22,6 @@ import (
 	"github.com/diegobermudez03/playhoot/identity"
 	"github.com/diegobermudez03/playhoot/orchestrator/gameauthoring"
 	"github.com/diegobermudez03/playhoot/orchestrator/marketgate"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 const (
@@ -39,6 +39,7 @@ type dependencies struct {
 	resolver *MocklinkResolver
 	card     *MockcardManager
 	pub      *Mockpublisher
+	versions *MockversionHistoryReader
 	template *MocktemplateReader
 	grants   *MockresourceGrants
 }
@@ -53,10 +54,10 @@ func newTestHandler(ctrl *gomock.Controller) (*Handler, dependencies) {
 	deps := dependencies{
 		creator: NewMockgameCreator(ctrl), editor: NewMockdraftEditor(ctrl), reader: NewMockdraftReader(ctrl),
 		owner: NewMockaiLinkOwner(ctrl), status: NewMockaiLinkStatusReader(ctrl), resolver: NewMocklinkResolver(ctrl),
-		card: NewMockcardManager(ctrl), pub: NewMockpublisher(ctrl), template: NewMocktemplateReader(ctrl),
+		card: NewMockcardManager(ctrl), pub: NewMockpublisher(ctrl), versions: NewMockversionHistoryReader(ctrl), template: NewMocktemplateReader(ctrl),
 		grants: NewMockresourceGrants(ctrl),
 	}
-	h := NewHandler(nil, deps.creator, deps.editor, deps.reader, AILinks{Owner: deps.owner, Status: deps.status, Resolver: deps.resolver, Grants: deps.grants, PublicBaseURL: testPublicBaseURL + "/", PublicWebBaseURL: testPublicWebBaseURL + "/"}, Cards{Card: deps.card, Publisher: deps.pub}, deps.template, geolocation.Resolver{})
+	h := NewHandler(nil, deps.creator, deps.editor, deps.reader, AILinks{Owner: deps.owner, Status: deps.status, Resolver: deps.resolver, Grants: deps.grants, PublicBaseURL: testPublicBaseURL + "/", PublicWebBaseURL: testPublicWebBaseURL + "/"}, Cards{Card: deps.card, Publisher: deps.pub, Versions: deps.versions}, deps.template, geolocation.Resolver{})
 	h.now = func() time.Time { return time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC) }
 	return h, deps
 }
@@ -179,21 +180,21 @@ func TestHandleReadDraft(t *testing.T) {
 	content := "export {};\n"
 	revision := int64(2)
 	created := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
-	snapshot := sessionpkg.DraftSnapshot{
+	snapshot := versions.DraftSnapshot{
 		VersionUUID: versionUUID, GameUUID: gameUUID, Status: "DRAFT", CurrentRevision: 2, Revision: 2,
-		Files: []sessionpkg.DraftFile{{Path: "server/game.ts", SHA256: "abc", Size: 11, Content: &content}},
-		Attempts: []sessionpkg.DraftChangeAttempt{
-			{Kind: sessionpkg.DraftAttemptAssetUpload, Outcome: string(sessionpkg.DraftAssetAttached), BaseRevision: 1, Revision: &revision, Origin: "web", CreatedAt: created},
-			{Kind: sessionpkg.DraftAttemptChange, Outcome: string(sessionpkg.DraftChangeInvalid), BaseRevision: 1, Origin: "web", Diagnostics: []sessionpkg.DraftDiagnostic{{Path: "/x", Code: "invalid_path", Message: "bad"}}, CreatedAt: created},
+		Files: []versions.DraftFile{{Path: "server/game.ts", SHA256: "abc", Size: 11, Content: &content}},
+		Attempts: []versions.DraftChangeAttempt{
+			{Kind: versions.DraftAttemptAssetUpload, Outcome: string(versions.DraftAssetAttached), BaseRevision: 1, Revision: &revision, Origin: "web", CreatedAt: created},
+			{Kind: versions.DraftAttemptChange, Outcome: string(versions.DraftChangeInvalid), BaseRevision: 1, Origin: "web", Diagnostics: []versions.DraftDiagnostic{{Path: "/x", Code: "invalid_path", Message: "bad"}}, CreatedAt: created},
 		},
-		Assets: []sessionpkg.DraftAsset{
-			{Key: "cardBack", Type: "image", Description: "Card back", Status: sessionpkg.DraftAssetReady, SHA256: "p", Size: 3, MIMEType: "image/png", URL: "https://asset", URLExpiresAt: created},
-			{Key: "flip", Type: "audio", Description: "Flip", Optional: true, Status: sessionpkg.DraftAssetMissing},
+		Assets: []versions.DraftAsset{
+			{Key: "cardBack", Type: "image", Description: "Card back", Status: versions.DraftAssetReady, SHA256: "p", Size: 3, MIMEType: "image/png", URL: "https://asset", URLExpiresAt: created},
+			{Key: "flip", Type: "audio", Description: "Flip", Optional: true, Status: versions.DraftAssetMissing},
 		},
-		Build: &sessionpkg.DraftBuild{Revision: 2, Status: sessionpkg.DraftBuildFailed, QueuedAt: created, FinishedAt: &created,
-			Diagnostics: []sessionpkg.DraftBuildDiagnostic{{Stage: "types", File: "server/game.ts", Line: 3, Column: 5, Message: "no"}}},
-		LastSuccessfulBuild: &sessionpkg.DraftBuild{Revision: 1, Status: sessionpkg.DraftBuildSucceeded, QueuedAt: created, AspectRatio: "16:9",
-			Server: &sessionpkg.DraftBuildArtifact{SHA256: "s", Size: 7}, Client: &sessionpkg.DraftBuildArtifact{SHA256: "c", Size: 9}},
+		Build: &versions.DraftBuild{Revision: 2, Status: versions.DraftBuildFailed, QueuedAt: created, FinishedAt: &created,
+			Diagnostics: []versions.DraftBuildDiagnostic{{Stage: "types", File: "server/game.ts", Line: 3, Column: 5, Message: "no"}}},
+		LastSuccessfulBuild: &versions.DraftBuild{Revision: 1, Status: versions.DraftBuildSucceeded, QueuedAt: created, AspectRatio: "16:9",
+			Server: &versions.DraftBuildArtifact{SHA256: "s", Size: 7}, Client: &versions.DraftBuildArtifact{SHA256: "c", Size: 9}},
 	}
 	get := func(target string) test {
 		return test{method: http.MethodGet, target: target, gameUUID: gameUUID, noStore: true}
@@ -269,7 +270,7 @@ func TestHandleReadDraft(t *testing.T) {
 		},
 		"revision_past_the_current_one": func(t *testing.T, deps dependencies) test {
 			deps.reader.EXPECT().ReadDraft(gomock.Any(), callerUUID, gameUUID, int64(9), false).
-				Return(composergameauthoring.DraftRead{}, sessionpkg.ErrDraftRevisionNotFound)
+				Return(composergameauthoring.DraftRead{}, versions.ErrDraftRevisionNotFound)
 			tc := get("/v1/games/" + gameUUID + "/draft?revision=9")
 			tc.expectedCode = http.StatusNotFound
 			tc.expectedBody = `{"code":"revision_not_found","message":"the draft has no such revision"}`
@@ -292,9 +293,9 @@ func TestHandleReadDraft(t *testing.T) {
 }
 
 func TestHandleApplyDraftChanges(t *testing.T) {
-	change := sessionpkg.DraftChange{
-		BaseRevision: 1, Files: []sessionpkg.DraftFileContent{{Path: "notes.md", Content: "hi"}},
-		Delete: []string{"shared/old.ts"}, IdempotencyKey: "key-1", Origin: sessionpkg.DraftOriginWeb,
+	change := versions.DraftChange{
+		BaseRevision: 1, Files: []versions.DraftFileContent{{Path: "notes.md", Content: "hi"}},
+		Delete: []string{"shared/old.ts"}, IdempotencyKey: "key-1", Origin: versions.DraftOriginWeb,
 	}
 	body := `{"format":"playhoot.project-change.v1","base_revision":1,"files":[{"path":"notes.md","content":"hi"}],"delete":["shared/old.ts"],"idempotency_key":"key-1"}`
 	post := func(body string) test {
@@ -306,15 +307,15 @@ func TestHandleApplyDraftChanges(t *testing.T) {
 	found := game.EditableVersionFound
 	tests := map[string]func(t *testing.T, deps dependencies) test{
 		"applied": func(t *testing.T, deps dependencies) test {
-			answers(deps, gameauthoring.DraftEdit{Access: found, Result: sessionpkg.DraftChangeResult{Outcome: sessionpkg.DraftChangeApplied, Revision: 2}}, nil)
+			answers(deps, gameauthoring.DraftEdit{Access: found, Result: versions.DraftChangeResult{Outcome: versions.DraftChangeApplied, Revision: 2}}, nil)
 			tc := post(body)
 			tc.expectedCode = http.StatusOK
 			tc.expectedBody = `{"outcome":"applied","revision":2}`
 			return tc
 		},
 		"applied_answers_the_new_files": func(t *testing.T, deps dependencies) test {
-			answers(deps, gameauthoring.DraftEdit{Access: found, Result: sessionpkg.DraftChangeResult{Outcome: sessionpkg.DraftChangeApplied, Revision: 2, Changes: &sessionpkg.DraftRevisionChanges{
-				Since: 1, Revision: 2, Files: []sessionpkg.DraftFile{{Path: "notes.md", SHA256: "h", Size: 2}}, Modified: []string{"notes.md"}, Deleted: []string{"shared/old.ts"},
+			answers(deps, gameauthoring.DraftEdit{Access: found, Result: versions.DraftChangeResult{Outcome: versions.DraftChangeApplied, Revision: 2, Changes: &versions.DraftRevisionChanges{
+				Since: 1, Revision: 2, Files: []versions.DraftFile{{Path: "notes.md", SHA256: "h", Size: 2}}, Modified: []string{"notes.md"}, Deleted: []string{"shared/old.ts"},
 			}}}, nil)
 			tc := post(body)
 			tc.expectedCode = http.StatusOK
@@ -322,12 +323,12 @@ func TestHandleApplyDraftChanges(t *testing.T) {
 			return tc
 		},
 		"edits_pass_in_order_and_answer_their_diffs": func(t *testing.T, deps dependencies) test {
-			edits := sessionpkg.DraftChange{
-				BaseRevision: 1, Edits: []sessionpkg.DraftFileEdit{{Path: "notes.md", Find: "a", Replace: "b"}, {Path: "notes.md", Find: "c", Replace: "d", All: true}},
-				IdempotencyKey: "key-2", Origin: sessionpkg.DraftOriginWeb,
+			edits := versions.DraftChange{
+				BaseRevision: 1, Edits: []versions.DraftFileEdit{{Path: "notes.md", Find: "a", Replace: "b"}, {Path: "notes.md", Find: "c", Replace: "d", All: true}},
+				IdempotencyKey: "key-2", Origin: versions.DraftOriginWeb,
 			}
-			deps.editor.EXPECT().ApplyDraftChanges(gomock.Any(), callerUUID, gameUUID, edits).Return(gameauthoring.DraftEdit{Access: found, Result: sessionpkg.DraftChangeResult{
-				Outcome: sessionpkg.DraftChangeApplied, Revision: 2, Diffs: []sessionpkg.DraftFileDiff{{Path: "notes.md", Diff: "-a\n+b\n", Truncated: true}},
+			deps.editor.EXPECT().ApplyDraftChanges(gomock.Any(), callerUUID, gameUUID, edits).Return(gameauthoring.DraftEdit{Access: found, Result: versions.DraftChangeResult{
+				Outcome: versions.DraftChangeApplied, Revision: 2, Diffs: []versions.DraftFileDiff{{Path: "notes.md", Diff: "-a\n+b\n", Truncated: true}},
 			}}, nil)
 			tc := post(`{"format":"playhoot.project-change.v1","base_revision":1,"edits":[{"path":"notes.md","find":"a","replace":"b"},{"path":"notes.md","find":"c","replace":"d","all":true}],"idempotency_key":"key-2"}`)
 			tc.expectedCode = http.StatusOK
@@ -336,44 +337,44 @@ func TestHandleApplyDraftChanges(t *testing.T) {
 		},
 		"an_edit_diagnostic_names_its_edit": func(t *testing.T, deps dependencies) test {
 			one := 1
-			answers(deps, gameauthoring.DraftEdit{Access: found, Result: sessionpkg.DraftChangeResult{Outcome: sessionpkg.DraftChangeInvalid, Revision: 1,
-				Diagnostics: []sessionpkg.DraftDiagnostic{{Path: "notes.md", Code: "edit_ambiguous", Edit: &one, Message: "edit 1: find appears 2 times"}}}}, nil)
+			answers(deps, gameauthoring.DraftEdit{Access: found, Result: versions.DraftChangeResult{Outcome: versions.DraftChangeInvalid, Revision: 1,
+				Diagnostics: []versions.DraftDiagnostic{{Path: "notes.md", Code: "edit_ambiguous", Edit: &one, Message: "edit 1: find appears 2 times"}}}}, nil)
 			tc := post(body)
 			tc.expectedCode = http.StatusUnprocessableEntity
 			tc.expectedBody = `{"code":"invalid_change","message":"the change was not applied; see diagnostics","diagnostics":[{"path":"notes.md","code":"edit_ambiguous","edit":1,"message":"edit 1: find appears 2 times"}]}`
 			return tc
 		},
 		"a_change_that_changes_nothing": func(t *testing.T, deps dependencies) test {
-			answers(deps, gameauthoring.DraftEdit{Access: found, Result: sessionpkg.DraftChangeResult{Outcome: sessionpkg.DraftChangeUnchanged, Revision: 1}}, nil)
+			answers(deps, gameauthoring.DraftEdit{Access: found, Result: versions.DraftChangeResult{Outcome: versions.DraftChangeUnchanged, Revision: 1}}, nil)
 			tc := post(body)
 			tc.expectedCode = http.StatusOK
 			tc.expectedBody = `{"outcome":"unchanged","revision":1}`
 			return tc
 		},
 		"a_replay_answers_the_same": func(t *testing.T, deps dependencies) test {
-			answers(deps, gameauthoring.DraftEdit{Access: found, Result: sessionpkg.DraftChangeResult{Outcome: sessionpkg.DraftChangeApplied, Revision: 2, Replayed: true}}, nil)
+			answers(deps, gameauthoring.DraftEdit{Access: found, Result: versions.DraftChangeResult{Outcome: versions.DraftChangeApplied, Revision: 2, Replayed: true}}, nil)
 			tc := post(body)
 			tc.expectedCode = http.StatusOK
 			tc.expectedBody = `{"outcome":"applied","revision":2}`
 			return tc
 		},
 		"stale_base_is_a_conflict": func(t *testing.T, deps dependencies) test {
-			answers(deps, gameauthoring.DraftEdit{Access: found, Result: sessionpkg.DraftChangeResult{Outcome: sessionpkg.DraftChangeConflict, Revision: 3}}, nil)
+			answers(deps, gameauthoring.DraftEdit{Access: found, Result: versions.DraftChangeResult{Outcome: versions.DraftChangeConflict, Revision: 3}}, nil)
 			tc := post(body)
 			tc.expectedCode = http.StatusConflict
 			tc.expectedBody = `{"code":"revision_conflict","message":"the draft changed since base_revision; read it again and redo the change on the current revision","current_revision":3}`
 			return tc
 		},
 		"invalid_change_has_diagnostics": func(t *testing.T, deps dependencies) test {
-			answers(deps, gameauthoring.DraftEdit{Access: found, Result: sessionpkg.DraftChangeResult{Outcome: sessionpkg.DraftChangeInvalid, Revision: 1,
-				Diagnostics: []sessionpkg.DraftDiagnostic{{Path: "../x", Code: "invalid_path", Message: "outside the project"}}}}, nil)
+			answers(deps, gameauthoring.DraftEdit{Access: found, Result: versions.DraftChangeResult{Outcome: versions.DraftChangeInvalid, Revision: 1,
+				Diagnostics: []versions.DraftDiagnostic{{Path: "../x", Code: "invalid_path", Message: "outside the project"}}}}, nil)
 			tc := post(body)
 			tc.expectedCode = http.StatusUnprocessableEntity
 			tc.expectedBody = `{"code":"invalid_change","message":"the change was not applied; see diagnostics","diagnostics":[{"path":"../x","code":"invalid_path","message":"outside the project"}]}`
 			return tc
 		},
 		"version_no_longer_editable": func(t *testing.T, deps dependencies) test {
-			answers(deps, gameauthoring.DraftEdit{Access: found, Result: sessionpkg.DraftChangeResult{Outcome: sessionpkg.DraftChangeNotEditable}}, nil)
+			answers(deps, gameauthoring.DraftEdit{Access: found, Result: versions.DraftChangeResult{Outcome: versions.DraftChangeNotEditable}}, nil)
 			tc := post(body)
 			tc.expectedCode = http.StatusConflict
 			return tc
@@ -385,7 +386,7 @@ func TestHandleApplyDraftChanges(t *testing.T) {
 			return tc
 		},
 		"reused_key": func(t *testing.T, deps dependencies) test {
-			answers(deps, gameauthoring.DraftEdit{}, sessionpkg.ErrIdempotencyConflict)
+			answers(deps, gameauthoring.DraftEdit{}, versions.ErrIdempotencyConflict)
 			tc := post(body)
 			tc.expectedCode = http.StatusConflict
 			tc.expectedBody = `{"code":"idempotency_conflict","message":"idempotency key reused with a conflicting request"}`
@@ -422,8 +423,8 @@ func TestHandleRestoreDraftRevision(t *testing.T) {
 	}
 	tests := map[string]func(t *testing.T, deps dependencies) test{
 		"restored": func(t *testing.T, deps dependencies) test {
-			deps.editor.EXPECT().RestoreDraftRevision(gomock.Any(), callerUUID, gameUUID, int64(1), int64(2), "key-2", sessionpkg.DraftOriginWeb).
-				Return(gameauthoring.DraftEdit{Access: game.EditableVersionFound, Result: sessionpkg.DraftChangeResult{Outcome: sessionpkg.DraftChangeApplied, Revision: 3}}, nil)
+			deps.editor.EXPECT().RestoreDraftRevision(gomock.Any(), callerUUID, gameUUID, int64(1), int64(2), "key-2", versions.DraftOriginWeb).
+				Return(gameauthoring.DraftEdit{Access: game.EditableVersionFound, Result: versions.DraftChangeResult{Outcome: versions.DraftChangeApplied, Revision: 3}}, nil)
 			tc := post(`{"revision":1,"base_revision":2,"idempotency_key":"key-2"}`)
 			tc.expectedCode = http.StatusOK
 			tc.expectedBody = `{"outcome":"applied","revision":3}`
@@ -444,7 +445,7 @@ func TestHandleListDraftRevisions(t *testing.T) {
 	tests := map[string]func(t *testing.T, deps dependencies) test{
 		"listed": func(t *testing.T, deps dependencies) test {
 			deps.reader.EXPECT().ListDraftRevisions(gomock.Any(), callerUUID, gameUUID, int64(0), 0).
-				Return(composergameauthoring.DraftRevisions{Access: game.EditableVersionFound, Revisions: []sessionpkg.DraftRevision{{Number: 1, Kind: "template", Actor: "platform", SDK: "sdk-v1", Files: 5, CreatedAt: created}}}, nil)
+				Return(composergameauthoring.DraftRevisions{Access: game.EditableVersionFound, Revisions: []versions.DraftRevision{{Number: 1, Kind: "template", Actor: "platform", SDK: "sdk-v1", Files: 5, CreatedAt: created}}}, nil)
 			return test{method: http.MethodGet, target: "/", gameUUID: gameUUID, noStore: true, expectedCode: http.StatusOK,
 				expectedBody: `[{"number":1,"kind":"template","actor":"platform","sdk":"sdk-v1","files":5,"created_at":"2026-11-01T12:00:00Z"}]`}
 		},
@@ -454,15 +455,15 @@ func TestHandleListDraftRevisions(t *testing.T) {
 					Return(composergameauthoring.DraftRevisions{Access: game.EditableVersionFound, Missing: true}, nil),
 				deps.editor.EXPECT().EnsureDraft(gomock.Any(), callerUUID, gameUUID).Return(game.EditableVersionFound, nil),
 				deps.reader.EXPECT().ListDraftRevisions(gomock.Any(), callerUUID, gameUUID, int64(0), 0).
-					Return(composergameauthoring.DraftRevisions{Access: game.EditableVersionFound, Revisions: []sessionpkg.DraftRevision{{Number: 1, Kind: "template", Actor: "platform", SDK: "sdk-v1", Files: 5, CreatedAt: created}}}, nil),
+					Return(composergameauthoring.DraftRevisions{Access: game.EditableVersionFound, Revisions: []versions.DraftRevision{{Number: 1, Kind: "template", Actor: "platform", SDK: "sdk-v1", Files: 5, CreatedAt: created}}}, nil),
 			)
 			return test{method: http.MethodGet, target: "/", gameUUID: gameUUID, noStore: true, expectedCode: http.StatusOK}
 		},
 		"a_page_below_a_revision": func(t *testing.T, deps dependencies) test {
 			deps.reader.EXPECT().ListDraftRevisions(gomock.Any(), callerUUID, gameUUID, int64(5), 2).
-				Return(composergameauthoring.DraftRevisions{Access: game.EditableVersionFound, Revisions: []sessionpkg.DraftRevision{
+				Return(composergameauthoring.DraftRevisions{Access: game.EditableVersionFound, Revisions: []versions.DraftRevision{
 					{Number: 4, Kind: "restore", Origin: "mcp", Actor: "ai", Parent: &three, RestoredFrom: &one, SDK: "sdk-v1", Files: 6, CreatedAt: created},
-					{Number: 1, Kind: "edition", Actor: "platform", From: &sessionpkg.DraftRevisionFrom{GameUUID: gameUUID, VersionUUID: "v-1", Revision: &seven}, SDK: "sdk-v1", Files: 6, CreatedAt: created},
+					{Number: 1, Kind: "edition", Actor: "platform", From: &versions.DraftRevisionFrom{GameUUID: gameUUID, VersionUUID: "v-1", Revision: &seven}, SDK: "sdk-v1", Files: 6, CreatedAt: created},
 				}}, nil)
 			return test{method: http.MethodGet, target: "/?before=5&limit=2", gameUUID: gameUUID, noStore: true, expectedCode: http.StatusOK,
 				expectedBody: `[{"number":4,"kind":"restore","origin":"mcp","actor":"ai","parent":3,"restored_from":1,"sdk":"sdk-v1","files":6,"created_at":"2026-11-01T12:00:00Z"},` +

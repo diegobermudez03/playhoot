@@ -10,10 +10,10 @@
 package liveconnection
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	context "context"
 	reflect "reflect"
 
-	session "github.com/diegobermudez03/playhoot/play/session"
 	gomock "go.uber.org/mock/gomock"
 )
 
@@ -42,10 +42,10 @@ func (m *MockmanifestLoader) EXPECT() *MockmanifestLoaderMockRecorder {
 }
 
 // LoadRuntimeManifest mocks base method.
-func (m *MockmanifestLoader) LoadRuntimeManifest(ctx context.Context, sessionUUID string) (session.RuntimeManifest, error) {
+func (m *MockmanifestLoader) LoadRuntimeManifest(ctx context.Context, sessionUUID string) (versions.RuntimeManifest, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "LoadRuntimeManifest", ctx, sessionUUID)
-	ret0, _ := ret[0].(session.RuntimeManifest)
+	ret0, _ := ret[0].(versions.RuntimeManifest)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }

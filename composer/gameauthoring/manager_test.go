@@ -1,6 +1,7 @@
 package gameauthoring
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"fmt"
@@ -13,7 +14,6 @@ import (
 	"github.com/diegobermudez03/playhoot/game"
 	"github.com/diegobermudez03/playhoot/identity"
 	"github.com/diegobermudez03/playhoot/play/runtime"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 const (
@@ -29,14 +29,16 @@ type dependencies struct {
 	simulator *MockgameSimulator
 	templates *MocktemplateFinder
 	catalog   *MocktemplateCatalog
+	owners    *MockgameOwnershipChecker
+	versions  *MockversionLister
 }
 
 func newTestManager(t *testing.T) (*Manager, dependencies) {
 	ctrl := gomock.NewController(t)
-	deps := dependencies{editions: NewMockeditableVersionFinder(ctrl), drafts: NewMockdraftReader(ctrl), links: NewMockresourceLinkReader(ctrl), simulator: NewMockgameSimulator(ctrl), templates: NewMocktemplateFinder(ctrl), catalog: NewMocktemplateCatalog(ctrl)}
+	deps := dependencies{editions: NewMockeditableVersionFinder(ctrl), drafts: NewMockdraftReader(ctrl), links: NewMockresourceLinkReader(ctrl), simulator: NewMockgameSimulator(ctrl), templates: NewMocktemplateFinder(ctrl), catalog: NewMocktemplateCatalog(ctrl), owners: NewMockgameOwnershipChecker(ctrl), versions: NewMockversionLister(ctrl)}
 	cards := NewMockcardReader(ctrl)
 	cards.EXPECT().ReadCard(gomock.Any(), gomock.Any(), gomock.Any()).Return(game.CardRead{Outcome: game.CardDone, Card: game.Card{Name: "Memoria"}}, nil).AnyTimes()
-	return New(deps.editions, deps.drafts, deps.links, deps.simulator, cards, deps.templates, deps.catalog), deps
+	return New(deps.editions, deps.drafts, deps.links, deps.simulator, cards, deps.templates, deps.catalog, deps.owners, deps.versions), deps
 }
 
 func TestReadDraft(t *testing.T) {
@@ -48,7 +50,7 @@ func TestReadDraft(t *testing.T) {
 
 	ctx := context.Background()
 	found := game.EditableVersion{Outcome: game.EditableVersionFound, VersionUUID: testVersionUUID}
-	snapshot := sessionpkg.DraftSnapshot{VersionUUID: testVersionUUID, GameUUID: testGameUUID, Status: "DRAFT", CurrentRevision: 2, Revision: 2}
+	snapshot := versions.DraftSnapshot{VersionUUID: testVersionUUID, GameUUID: testGameUUID, Status: "DRAFT", CurrentRevision: 2, Revision: 2}
 
 	tests := map[string]func(t *testing.T, deps dependencies) test{
 		"the_owner_reads_the_version_being_built": func(t *testing.T, deps dependencies) test {
@@ -66,12 +68,12 @@ func TestReadDraft(t *testing.T) {
 		},
 		"a_revision_past_the_current_one_keeps_its_error": func(t *testing.T, deps dependencies) test {
 			deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(found, nil)
-			deps.drafts.EXPECT().ReadDraft(ctx, testVersionUUID, int64(0), true).Return(sessionpkg.DraftSnapshot{}, sessionpkg.ErrDraftRevisionNotFound)
-			return test{expectErr: true, expectedErrorIs: sessionpkg.ErrDraftRevisionNotFound}
+			deps.drafts.EXPECT().ReadDraft(ctx, testVersionUUID, int64(0), true).Return(versions.DraftSnapshot{}, versions.ErrDraftRevisionNotFound)
+			return test{expectErr: true, expectedErrorIs: versions.ErrDraftRevisionNotFound}
 		},
 		"a_version_play_does_not_have_yet_is_reported_missing": func(t *testing.T, deps dependencies) test {
 			deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(found, nil)
-			deps.drafts.EXPECT().ReadDraft(ctx, testVersionUUID, int64(0), true).Return(sessionpkg.DraftSnapshot{}, sessionpkg.ErrDraftNotFound)
+			deps.drafts.EXPECT().ReadDraft(ctx, testVersionUUID, int64(0), true).Return(versions.DraftSnapshot{}, versions.ErrDraftNotFound)
 			return test{expected: DraftRead{Access: game.EditableVersionFound, Missing: true}}
 		},
 		"unknown_access_outcome_is_broken_data": func(t *testing.T, deps dependencies) test {
@@ -106,7 +108,7 @@ func TestReadDraft(t *testing.T) {
 
 func TestReadDraftChanges(t *testing.T) {
 	ctx := context.Background()
-	changes := sessionpkg.DraftRevisionChanges{Since: 2, Revision: 3, Files: []sessionpkg.DraftFile{{Path: "server/game.ts", SHA256: "abc", Size: 3}}, Added: []string{}, Modified: []string{"server/game.ts"}, Deleted: []string{}}
+	changes := versions.DraftRevisionChanges{Since: 2, Revision: 3, Files: []versions.DraftFile{{Path: "server/game.ts", SHA256: "abc", Size: 3}}, Added: []string{}, Modified: []string{"server/game.ts"}, Deleted: []string{}}
 	found := game.EditableVersion{Outcome: game.EditableVersionFound, VersionUUID: testVersionUUID}
 
 	t.Run("the_owner_reads_what_changed", func(t *testing.T) {
@@ -123,7 +125,7 @@ func TestReadDraftChanges(t *testing.T) {
 	t.Run("a_version_play_does_not_have_yet_is_reported_missing", func(t *testing.T) {
 		manager, deps := newTestManager(t)
 		deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(found, nil)
-		deps.drafts.EXPECT().RevisionChanges(ctx, testVersionUUID, int64(0), int64(0)).Return(sessionpkg.DraftRevisionChanges{}, sessionpkg.ErrDraftNotFound)
+		deps.drafts.EXPECT().RevisionChanges(ctx, testVersionUUID, int64(0), int64(0)).Return(versions.DraftRevisionChanges{}, versions.ErrDraftNotFound)
 
 		result, err := manager.ReadDraftChanges(ctx, testUserUUID, testGameUUID, 0, 0)
 
@@ -134,11 +136,11 @@ func TestReadDraftChanges(t *testing.T) {
 	t.Run("a_revision_it_lacks_is_kept_recognizable", func(t *testing.T) {
 		manager, deps := newTestManager(t)
 		deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(found, nil)
-		deps.drafts.EXPECT().RevisionChanges(ctx, testVersionUUID, int64(9), int64(0)).Return(sessionpkg.DraftRevisionChanges{}, sessionpkg.ErrDraftRevisionNotFound)
+		deps.drafts.EXPECT().RevisionChanges(ctx, testVersionUUID, int64(9), int64(0)).Return(versions.DraftRevisionChanges{}, versions.ErrDraftRevisionNotFound)
 
 		_, err := manager.ReadDraftChanges(ctx, testUserUUID, testGameUUID, 9, 0)
 
-		require.ErrorIs(t, err, sessionpkg.ErrDraftRevisionNotFound)
+		require.ErrorIs(t, err, versions.ErrDraftRevisionNotFound)
 	})
 
 	t.Run("not_found_never_reaches_play", func(t *testing.T) {
@@ -155,7 +157,7 @@ func TestReadDraftChanges(t *testing.T) {
 func TestReadDraftDiff(t *testing.T) {
 	ctx := context.Background()
 	found := game.EditableVersion{Outcome: game.EditableVersionFound, VersionUUID: testVersionUUID}
-	diff := sessionpkg.DraftRevisionDiff{From: 1, To: 3, Files: []sessionpkg.DraftRevisionFileDiff{{Path: "notes.md", Status: "modified", Diff: "-a\n+b\n"}}}
+	diff := versions.DraftRevisionDiff{From: 1, To: 3, Files: []versions.DraftRevisionFileDiff{{Path: "notes.md", Status: "modified", Diff: "-a\n+b\n"}}}
 
 	t.Run("the_owner_compares_two_revisions", func(t *testing.T) {
 		manager, deps := newTestManager(t)
@@ -171,7 +173,7 @@ func TestReadDraftDiff(t *testing.T) {
 	t.Run("a_version_play_does_not_have_yet_is_reported_missing", func(t *testing.T) {
 		manager, deps := newTestManager(t)
 		deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(found, nil)
-		deps.drafts.EXPECT().DiffRevisions(ctx, testVersionUUID, int64(1), int64(2), "").Return(sessionpkg.DraftRevisionDiff{}, sessionpkg.ErrDraftNotFound)
+		deps.drafts.EXPECT().DiffRevisions(ctx, testVersionUUID, int64(1), int64(2), "").Return(versions.DraftRevisionDiff{}, versions.ErrDraftNotFound)
 
 		result, err := manager.ReadDraftDiff(ctx, testUserUUID, testGameUUID, 1, 2, "")
 
@@ -182,17 +184,17 @@ func TestReadDraftDiff(t *testing.T) {
 	t.Run("a_revision_it_lacks_is_kept_recognizable", func(t *testing.T) {
 		manager, deps := newTestManager(t)
 		deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(found, nil)
-		deps.drafts.EXPECT().DiffRevisions(ctx, testVersionUUID, int64(9), int64(0), "").Return(sessionpkg.DraftRevisionDiff{}, sessionpkg.ErrDraftRevisionNotFound)
+		deps.drafts.EXPECT().DiffRevisions(ctx, testVersionUUID, int64(9), int64(0), "").Return(versions.DraftRevisionDiff{}, versions.ErrDraftRevisionNotFound)
 
 		_, err := manager.ReadDraftDiff(ctx, testUserUUID, testGameUUID, 9, 0, "")
 
-		require.ErrorIs(t, err, sessionpkg.ErrDraftRevisionNotFound)
+		require.ErrorIs(t, err, versions.ErrDraftRevisionNotFound)
 	})
 }
 
 func TestListDraftRevisions(t *testing.T) {
 	ctx := context.Background()
-	revisions := []sessionpkg.DraftRevision{{Number: 1, Kind: "template", Actor: "platform", SDK: "sdk-v1", Files: 5, CreatedAt: time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)}}
+	revisions := []versions.DraftRevision{{Number: 1, Kind: "template", Actor: "platform", SDK: "sdk-v1", Files: 5, CreatedAt: time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)}}
 
 	t.Run("the_owner_lists_the_revisions", func(t *testing.T) {
 		manager, deps := newTestManager(t)
@@ -208,7 +210,7 @@ func TestListDraftRevisions(t *testing.T) {
 	t.Run("a_version_play_does_not_have_yet_is_reported_missing", func(t *testing.T) {
 		manager, deps := newTestManager(t)
 		deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(game.EditableVersion{Outcome: game.EditableVersionFound, VersionUUID: testVersionUUID}, nil)
-		deps.drafts.EXPECT().ListRevisions(ctx, testVersionUUID, int64(5), 20).Return(nil, sessionpkg.ErrDraftNotFound)
+		deps.drafts.EXPECT().ListRevisions(ctx, testVersionUUID, int64(5), 20).Return(nil, versions.ErrDraftNotFound)
 
 		result, err := manager.ListDraftRevisions(ctx, testUserUUID, testGameUUID, 5, 20)
 
@@ -230,7 +232,7 @@ func TestListDraftRevisions(t *testing.T) {
 func TestReadDraftBuild(t *testing.T) {
 	ctx := context.Background()
 	found := game.EditableVersion{Outcome: game.EditableVersionFound, VersionUUID: testVersionUUID}
-	built := sessionpkg.DraftBuild{Revision: 2, Status: sessionpkg.DraftBuildSucceeded}
+	built := versions.DraftBuild{Revision: 2, Status: versions.DraftBuildSucceeded}
 
 	t.Run("the_owner_reads_and_waits_for_the_build", func(t *testing.T) {
 		m, deps := newTestManager(t)
@@ -250,7 +252,7 @@ func TestReadDraftBuild(t *testing.T) {
 	t.Run("a_version_play_lacks_is_missing", func(t *testing.T) {
 		m, deps := newTestManager(t)
 		deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(found, nil)
-		deps.drafts.EXPECT().ReadBuild(ctx, testVersionUUID, int64(0), time.Duration(0)).Return(sessionpkg.DraftBuild{}, sessionpkg.ErrDraftNotFound)
+		deps.drafts.EXPECT().ReadBuild(ctx, testVersionUUID, int64(0), time.Duration(0)).Return(versions.DraftBuild{}, versions.ErrDraftNotFound)
 		read, err := m.ReadDraftBuild(ctx, testUserUUID, testGameUUID, 0, 0)
 		require.NoError(t, err)
 		require.True(t, read.Missing)
@@ -258,9 +260,9 @@ func TestReadDraftBuild(t *testing.T) {
 	t.Run("a_revision_without_build_is_its_error", func(t *testing.T) {
 		m, deps := newTestManager(t)
 		deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(found, nil)
-		deps.drafts.EXPECT().ReadBuild(ctx, testVersionUUID, int64(9), time.Duration(0)).Return(sessionpkg.DraftBuild{}, sessionpkg.ErrDraftBuildNotFound)
+		deps.drafts.EXPECT().ReadBuild(ctx, testVersionUUID, int64(9), time.Duration(0)).Return(versions.DraftBuild{}, versions.ErrDraftBuildNotFound)
 		_, err := m.ReadDraftBuild(ctx, testUserUUID, testGameUUID, 9, 0)
-		require.True(t, errors.Is(err, sessionpkg.ErrDraftBuildNotFound))
+		require.True(t, errors.Is(err, versions.ErrDraftBuildNotFound))
 	})
 }
 
@@ -298,8 +300,8 @@ func TestSimulateDraft(t *testing.T) {
 	ctx := context.Background()
 	found := game.EditableVersion{Outcome: game.EditableVersionFound, VersionUUID: testVersionUUID}
 	scenario := runtime.Scenario{Players: 1, Seed: 1, DurationMs: 100}
-	manifest := sessionpkg.RuntimeManifest{MinPlayers: 1, MaxPlayers: 2}
-	ready := sessionpkg.BuiltRevision{Revision: 3, BuildStatus: sessionpkg.DraftBuildSucceeded, Ready: true, Script: []byte("script"), ScriptProfile: "sdk-v1", Manifest: manifest, ToolchainVersion: "tc-1"}
+	manifest := versions.RuntimeManifest{MinPlayers: 1, MaxPlayers: 2}
+	ready := versions.BuiltRevision{Revision: 3, BuildStatus: versions.DraftBuildSucceeded, Ready: true, Script: []byte("script"), ScriptProfile: "sdk-v1", Manifest: manifest, ToolchainVersion: "tc-1"}
 	ran := runtime.SimulationResult{Outcome: runtime.SimulationRan, Stopped: runtime.SimulationStoppedDuration}
 
 	tests := map[string]func(t *testing.T, deps dependencies) test{
@@ -307,12 +309,12 @@ func TestSimulateDraft(t *testing.T) {
 			deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(found, nil)
 			deps.drafts.EXPECT().LoadBuiltRevision(ctx, testVersionUUID, int64(0)).Return(ready, nil)
 			deps.simulator.EXPECT().Simulate(ctx, testVersionUUID, []byte("script"), "sdk-v1", manifest, scenario).Return(ran, nil)
-			return test{expected: DraftSimulation{Access: game.EditableVersionFound, Revision: 3, BuildStatus: sessionpkg.DraftBuildSucceeded, Ready: true, ToolchainVersion: "tc-1", Result: ran}}
+			return test{expected: DraftSimulation{Access: game.EditableVersionFound, Revision: 3, BuildStatus: versions.DraftBuildSucceeded, Ready: true, ToolchainVersion: "tc-1", Result: ran}}
 		},
 		"a_build_that_did_not_succeed_is_never_simulated": func(t *testing.T, deps dependencies) test {
 			deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(found, nil)
-			deps.drafts.EXPECT().LoadBuiltRevision(ctx, testVersionUUID, int64(0)).Return(sessionpkg.BuiltRevision{Revision: 3, BuildStatus: sessionpkg.DraftBuildRunning}, nil)
-			return test{expected: DraftSimulation{Access: game.EditableVersionFound, Revision: 3, BuildStatus: sessionpkg.DraftBuildRunning}}
+			deps.drafts.EXPECT().LoadBuiltRevision(ctx, testVersionUUID, int64(0)).Return(versions.BuiltRevision{Revision: 3, BuildStatus: versions.DraftBuildRunning}, nil)
+			return test{expected: DraftSimulation{Access: game.EditableVersionFound, Revision: 3, BuildStatus: versions.DraftBuildRunning}}
 		},
 		"not_found_never_reaches_play": func(t *testing.T, deps dependencies) test {
 			deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(game.EditableVersion{Outcome: game.EditableVersionNotFound}, nil)
@@ -320,13 +322,13 @@ func TestSimulateDraft(t *testing.T) {
 		},
 		"a_version_play_does_not_have_yet_is_reported_missing": func(t *testing.T, deps dependencies) test {
 			deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(found, nil)
-			deps.drafts.EXPECT().LoadBuiltRevision(ctx, testVersionUUID, int64(0)).Return(sessionpkg.BuiltRevision{}, sessionpkg.ErrDraftNotFound)
+			deps.drafts.EXPECT().LoadBuiltRevision(ctx, testVersionUUID, int64(0)).Return(versions.BuiltRevision{}, versions.ErrDraftNotFound)
 			return test{expected: DraftSimulation{Access: game.EditableVersionFound, Missing: true}}
 		},
 		"a_revision_without_build_keeps_its_error": func(t *testing.T, deps dependencies) test {
 			deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(found, nil)
-			deps.drafts.EXPECT().LoadBuiltRevision(ctx, testVersionUUID, int64(0)).Return(sessionpkg.BuiltRevision{}, sessionpkg.ErrDraftBuildNotFound)
-			return test{expectErr: true, expectedErrorIs: sessionpkg.ErrDraftBuildNotFound}
+			deps.drafts.EXPECT().LoadBuiltRevision(ctx, testVersionUUID, int64(0)).Return(versions.BuiltRevision{}, versions.ErrDraftBuildNotFound)
+			return test{expectErr: true, expectedErrorIs: versions.ErrDraftBuildNotFound}
 		},
 		"busy_keeps_its_error": func(t *testing.T, deps dependencies) test {
 			deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(found, nil)
@@ -359,11 +361,11 @@ func TestSimulateDraft(t *testing.T) {
 func TestSimulateSavedScenarios(t *testing.T) {
 	ctx := context.Background()
 	found := game.EditableVersion{Outcome: game.EditableVersionFound, VersionUUID: testVersionUUID}
-	manifest := sessionpkg.RuntimeManifest{MinPlayers: 1, MaxPlayers: 2}
-	ready := sessionpkg.BuiltRevision{Revision: 3, BuildStatus: sessionpkg.DraftBuildSucceeded, Ready: true, Script: []byte("script"), ScriptProfile: "sdk-v1", Manifest: manifest, ToolchainVersion: "tc-1"}
+	manifest := versions.RuntimeManifest{MinPlayers: 1, MaxPlayers: 2}
+	ready := versions.BuiltRevision{Revision: 3, BuildStatus: versions.DraftBuildSucceeded, Ready: true, Script: []byte("script"), ScriptProfile: "sdk-v1", Manifest: manifest, ToolchainVersion: "tc-1"}
 	content := func(text string) *string { return &text }
 	valid := `{"format": "playhoot.scenario.v1", "players": 1, "duration_ms": 100}`
-	snapshot := sessionpkg.DraftSnapshot{Files: []sessionpkg.DraftFile{
+	snapshot := versions.DraftSnapshot{Files: []versions.DraftFile{
 		{Path: "notes.md", Content: content("# notes")},
 		{Path: "scenarios/b.json", Content: content(valid)},
 		{Path: "scenarios/a.json", Content: content(valid)},
@@ -406,9 +408,9 @@ func TestSimulateSavedScenarios(t *testing.T) {
 	})
 
 	t.Run("more_than_the_bound_are_skipped", func(t *testing.T) {
-		many := sessionpkg.DraftSnapshot{}
+		many := versions.DraftSnapshot{}
 		for i := 0; i < MaxSavedScenarios+2; i++ {
-			many.Files = append(many.Files, sessionpkg.DraftFile{Path: fmt.Sprintf("scenarios/s%02d.json", i), Content: content(`{}`)})
+			many.Files = append(many.Files, versions.DraftFile{Path: fmt.Sprintf("scenarios/s%02d.json", i), Content: content(`{}`)})
 		}
 		manager, deps := newTestManager(t)
 		deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(found, nil)
@@ -425,7 +427,7 @@ func TestSimulateSavedScenarios(t *testing.T) {
 	t.Run("a_build_not_ready_reads_no_scenario", func(t *testing.T) {
 		manager, deps := newTestManager(t)
 		deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(found, nil)
-		deps.drafts.EXPECT().LoadBuiltRevision(ctx, testVersionUUID, int64(0)).Return(sessionpkg.BuiltRevision{Revision: 3, BuildStatus: sessionpkg.DraftBuildRunning}, nil)
+		deps.drafts.EXPECT().LoadBuiltRevision(ctx, testVersionUUID, int64(0)).Return(versions.BuiltRevision{Revision: 3, BuildStatus: versions.DraftBuildRunning}, nil)
 
 		result, err := manager.SimulateSavedScenarios(ctx, testUserUUID, testGameUUID, 0, "")
 

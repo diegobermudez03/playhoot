@@ -1,6 +1,7 @@
 package games
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"bytes"
 	"context"
 	"errors"
@@ -19,7 +20,6 @@ import (
 	"github.com/diegobermudez03/playhoot/identity"
 	"github.com/diegobermudez03/playhoot/logging"
 	"github.com/diegobermudez03/playhoot/orchestrator/gameauthoring"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 const testLinkToken = "phl_0123456789abcdefghijklmnopqrstuvwxyzABCDEFG"
@@ -92,21 +92,21 @@ func validLink() identity.ResolvedResourceLink {
 	return identity.ResolvedResourceLink{Outcome: identity.ResourceLinkValid, UserUUID: callerUUID, Kind: game.ResourceKind, ResourceID: gameUUID, ExpiresAt: time.Now().Add(time.Hour)}
 }
 
-func aiSnapshot(content string) sessionpkg.DraftSnapshot {
+func aiSnapshot(content string) versions.DraftSnapshot {
 	project := `{"format":"playhoot.project.v1","name":"Tap Race"}`
 	notes := "# Notes\nFirst to 20 wins."
-	return sessionpkg.DraftSnapshot{
+	return versions.DraftSnapshot{
 		GameUUID: gameUUID, VersionUUID: versionUUID, Status: "DRAFT", CurrentRevision: 3, Revision: 3,
-		Files: []sessionpkg.DraftFile{
+		Files: []versions.DraftFile{
 			{Path: "game.project.json", SHA256: "a", Size: int64(len(project)), Content: &project},
 			{Path: "notes.md", SHA256: "b", Size: int64(len(notes)), Content: &notes},
 			{Path: "server/game.ts", SHA256: "c", Size: int64(len(content)), Content: &content},
 		},
-		Assets: []sessionpkg.DraftAsset{{Key: "cardBack", Type: "image", Description: "Card back, 512x768", Status: "missing"}},
-		Build: &sessionpkg.DraftBuild{Revision: 3, Status: "FAILED", Diagnostics: []sessionpkg.DraftBuildDiagnostic{
+		Assets: []versions.DraftAsset{{Key: "cardBack", Type: "image", Description: "Card back, 512x768", Status: "missing"}},
+		Build: &versions.DraftBuild{Revision: 3, Status: "FAILED", Diagnostics: []versions.DraftBuildDiagnostic{
 			{Stage: "types", File: "server/game.ts", Line: 20, Column: 13, Message: "Property 'tapz' does not exist"},
 		}},
-		LastSuccessfulBuild: &sessionpkg.DraftBuild{Revision: 1, Status: "SUCCEEDED"},
+		LastSuccessfulBuild: &versions.DraftBuild{Revision: 1, Status: "SUCCEEDED"},
 	}
 }
 
@@ -211,7 +211,7 @@ func TestAILinkRoutes(t *testing.T) {
 		withBrief := func(context.Context, string, string, int64, bool) (composergameauthoring.DraftRead, error) {
 			snapshot := aiSnapshot("x")
 			brief := `{"format": "playhoot.brief.v1", "phase": "testing", "goal": "First to 20 taps"}`
-			snapshot.Files = append(snapshot.Files, sessionpkg.DraftFile{Path: "brief.json", SHA256: "d", Size: int64(len(brief)), Content: &brief})
+			snapshot.Files = append(snapshot.Files, versions.DraftFile{Path: "brief.json", SHA256: "d", Size: int64(len(brief)), Content: &brief})
 			return composergameauthoring.DraftRead{Access: game.EditableVersionFound, Snapshot: snapshot}, nil
 		}
 		deps.reader.EXPECT().ReadDraft(gomock.Any(), callerUUID, gameUUID, int64(0), true).DoAndReturn(withBrief).Times(2)
@@ -264,7 +264,7 @@ func TestAILinkRoutes(t *testing.T) {
 		h, deps := newTestHandler(gomock.NewController(t))
 		deps.resolver.EXPECT().ResolveResourceLink(gomock.Any(), testLinkToken).Return(validLink(), nil).Times(3)
 		deps.reader.EXPECT().ReadDraft(gomock.Any(), callerUUID, gameUUID, int64(0), true).Return(composergameauthoring.DraftRead{Access: game.EditableVersionFound, Snapshot: aiSnapshot("export {}")}, nil)
-		deps.reader.EXPECT().ReadDraftChanges(gomock.Any(), callerUUID, gameUUID, int64(2), int64(0)).Return(composergameauthoring.DraftChanges{Access: game.EditableVersionFound, Changes: sessionpkg.DraftRevisionChanges{Since: 2, Revision: 3}}, nil)
+		deps.reader.EXPECT().ReadDraftChanges(gomock.Any(), callerUUID, gameUUID, int64(2), int64(0)).Return(composergameauthoring.DraftChanges{Access: game.EditableVersionFound, Changes: versions.DraftRevisionChanges{Since: 2, Revision: 3}}, nil)
 		deps.reader.EXPECT().ListDraftRevisions(gomock.Any(), callerUUID, gameUUID, int64(0), 0).Return(composergameauthoring.DraftRevisions{Access: game.EditableVersionFound}, nil)
 
 		files := serve(h, http.MethodGet, page+"/files?path=server/game.ts", "")
@@ -280,9 +280,9 @@ func TestAILinkRoutes(t *testing.T) {
 	t.Run("a change through the link comes from the API, as the owner", func(t *testing.T) {
 		h, deps := newTestHandler(gomock.NewController(t))
 		deps.resolver.EXPECT().ResolveResourceLink(gomock.Any(), testLinkToken).Return(validLink(), nil)
-		deps.editor.EXPECT().ApplyDraftChanges(gomock.Any(), callerUUID, gameUUID, gomock.Cond(func(change sessionpkg.DraftChange) bool {
-			return change.Origin == sessionpkg.DraftOriginAPI && change.BaseRevision == 3
-		})).Return(gameauthoring.DraftEdit{Access: game.EditableVersionFound, Result: sessionpkg.DraftChangeResult{Outcome: sessionpkg.DraftChangeApplied, Revision: 4}}, nil)
+		deps.editor.EXPECT().ApplyDraftChanges(gomock.Any(), callerUUID, gameUUID, gomock.Cond(func(change versions.DraftChange) bool {
+			return change.Origin == versions.DraftOriginAPI && change.BaseRevision == 3
+		})).Return(gameauthoring.DraftEdit{Access: game.EditableVersionFound, Result: versions.DraftChangeResult{Outcome: versions.DraftChangeApplied, Revision: 4}}, nil)
 
 		recorder := serve(h, http.MethodPost, page+"/changes", `{"format":"playhoot.project-change.v1","base_revision":3,"files":[{"path":"notes.md","content":"x"}],"delete":[],"idempotency_key":"k1"}`)
 		require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())

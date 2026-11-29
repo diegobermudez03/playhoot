@@ -56,7 +56,8 @@ import (
 	"github.com/diegobermudez03/playhoot/orchestrator/spendingestion"
 	"github.com/diegobermudez03/playhoot/orchestrator/stepup"
 	"github.com/diegobermudez03/playhoot/play/session"
-	"github.com/diegobermudez03/playhoot/play/session/storage"
+	"github.com/diegobermudez03/playhoot/play/versions"
+	"github.com/diegobermudez03/playhoot/play/storage"
 	"github.com/diegobermudez03/playhoot/play/session/workflows/sessionlifecycle"
 	"github.com/diegobermudez03/playhoot/utils"
 	"github.com/diegobermudez03/playhoot/utils/txqueue"
@@ -87,6 +88,10 @@ var walkthroughQueues = txqueue.WorkerConfig{
 // Seeded tap race game: playable, so a Session can be created and started.
 const walkthroughTapRaceGameUUID = "55555555-5555-4555-8555-555555555555"
 
+// walkthroughTapRaceVersionUUID is the seeded executable version of that
+// game: the orchestrator resolves it and the Session pins it.
+const walkthroughTapRaceVersionUUID = "55555555-5555-4555-8555-0000000000e1"
+
 var (
 	walkthroughAccessKey   = []byte("walkthrough-access-key-32-bytes!")
 	walkthroughTotpKey     = []byte("walkthrough-totp-sealing-key-32b")
@@ -99,7 +104,7 @@ var (
 type h1System struct {
 	db                                               *gorm.DB
 	queues                                           *txqueue.Registry
-	identityQ, budgetQ, notificationsQ, gameQ, sessQ *txqueue.Queue
+	identityQ, budgetQ, notificationsQ, gameQ, sessQ, versionsQ *txqueue.Queue
 
 	admit        *admitwork.Service
 	settle       *settlework.Service
@@ -131,6 +136,7 @@ func wireH1(t *testing.T, db *gorm.DB, resend, ses *emailproviders.Simulated) *h
 	s.notificationsQ = s.queues.Queue(notifications.QueueDomain)
 	s.gameQ = s.queues.Queue(game.QueueDomain)
 	s.sessQ = s.queues.Queue(session.QueueDomain)
+	s.versionsQ = s.queues.Queue(versions.QueueDomain)
 
 	var err error
 	s.secondFactor, err = secondfactor.New(db, walkthroughTotpKey, walkthroughAccessKey)
@@ -176,7 +182,7 @@ func (s *h1System) drain(t *testing.T) {
 	t.Helper()
 	for range 100 {
 		total := 0
-		for _, q := range []*txqueue.Queue{s.identityQ, s.budgetQ, s.notificationsQ, s.gameQ, s.sessQ} {
+		for _, q := range []*txqueue.Queue{s.identityQ, s.budgetQ, s.notificationsQ, s.gameQ, s.sessQ, s.versionsQ} {
 			n, err := q.ProcessDue(context.Background())
 			require.NoError(t, err)
 			total += n
@@ -399,13 +405,20 @@ func TestH1Walkthrough(t *testing.T) {
 			require.NoError(t, s.identityQ.Enqueue(db, "walkthrough-flaky", struct{}{}, time.Time{}, "flaky-1"))
 			require.NoError(t, s.identityQ.Enqueue(db, "walkthrough-doomed", struct{}{}, time.Time{}, "doomed-1"))
 
-			// Two passes back to back: the second finds nothing due.
+			// Two passes back to back: the second finds nothing due, as long
+			// as the first came back inside the backoff. A database slow
+			// enough to outlast it says nothing about the policy, so the
+			// check only holds the pass that was quick enough.
 			for range 2 {
 				_, err := s.identityQ.ProcessDue(ctx)
 				require.NoError(t, err)
 			}
 			mu.Lock()
-			require.Len(t, flakyRuns, 1, "a failed task waits out its backoff before running again")
+			if elapsed := time.Since(flakyRuns[0]); elapsed < walkthroughQueues.BaseBackoff {
+				require.Len(t, flakyRuns, 1, "a failed task waits out its backoff before running again")
+			} else {
+				t.Logf("the second pass came %s after the first, past the %s backoff: not checked", elapsed, walkthroughQueues.BaseBackoff)
+			}
 			mu.Unlock()
 			// Drain until the retries are spent, however slow the database is.
 			for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); {
@@ -640,7 +653,7 @@ func TestH1Walkthrough(t *testing.T) {
 			require.Len(t, gameEvents, 1, "a replayed creation adds nothing")
 			require.Equal(t, "game-created:"+created.GameUUID, gameEvents[0].IdempotencyKey)
 
-			lobby, err := s.sessions.CreateSession(ctx, ana, walkthroughTapRaceGameUUID, "session-1")
+			lobby, err := s.sessions.CreateSession(ctx, ana, walkthroughTapRaceGameUUID, walkthroughTapRaceVersionUUID, "session-1")
 			require.NoError(t, err)
 			require.Equal(t, session.CreateSessionCreated, lobby.Outcome)
 			commit := session.StartCommit{

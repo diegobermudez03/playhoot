@@ -15,7 +15,6 @@ func migration20260822000003GameHistories() *gormigrate.Migration {
 					game_id BIGINT NOT NULL,
 					name TEXT NULL,
 					description TEXT NULL,
-					visibility TEXT NULL,
 					is_published BOOLEAN NULL,
 					created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 				)

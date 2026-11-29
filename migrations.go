@@ -10,7 +10,7 @@ import (
 	identitymigrations "github.com/diegobermudez03/playhoot/identity/migration"
 	notificationsmigrations "github.com/diegobermudez03/playhoot/notifications/migration"
 	planmigrations "github.com/diegobermudez03/playhoot/plan/migration"
-	sessionmigrations "github.com/diegobermudez03/playhoot/play/session/migration"
+	sessionmigrations "github.com/diegobermudez03/playhoot/play/migration"
 	"gorm.io/gorm"
 )
 

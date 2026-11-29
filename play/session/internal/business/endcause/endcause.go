@@ -2,7 +2,7 @@
 // terminal state each cause leads to from which states.
 package endcause
 
-import "github.com/diegobermudez03/playhoot/play/session/internal/business/sessionstatus"
+import "github.com/diegobermudez03/playhoot/play/internal/business/sessionstatus"
 
 // Cause is why a Session ended, recorded with its terminal status.
 type Cause string

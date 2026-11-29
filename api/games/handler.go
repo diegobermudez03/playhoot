@@ -4,6 +4,7 @@
 package games
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"io"
 	"net/http"
@@ -22,10 +23,9 @@ import (
 	"github.com/diegobermudez03/playhoot/logging"
 	"github.com/diegobermudez03/playhoot/orchestrator/gameauthoring"
 	"github.com/diegobermudez03/playhoot/play/runtime"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
-//go:generate mockgen -package=games -destination=handler_mock_test.go . gameCreator,draftEditor,draftReader,aiLinkOwner,aiLinkStatusReader,linkResolver,resourceGrants,cardManager,publisher,templateReader
+//go:generate mockgen -package=games -destination=handler_mock_test.go . gameCreator,draftEditor,draftReader,aiLinkOwner,aiLinkStatusReader,linkResolver,resourceGrants,cardManager,publisher,versionHistoryReader,templateReader
 
 // authorizer is Identity's coarse authorization.
 type authorizer interface {
@@ -40,9 +40,9 @@ type gameCreator interface {
 
 // draftEditor changes a game's version being built for a user Game
 // Management lets edit it. A key reused with another request returns
-// sessionpkg.ErrIdempotencyConflict.
+// versions.ErrIdempotencyConflict.
 type draftEditor interface {
-	ApplyDraftChanges(ctx context.Context, userUUID string, gameUUID string, change sessionpkg.DraftChange) (gameauthoring.DraftEdit, error)
+	ApplyDraftChanges(ctx context.Context, userUUID string, gameUUID string, change versions.DraftChange) (gameauthoring.DraftEdit, error)
 	RestoreDraftRevision(ctx context.Context, userUUID string, gameUUID string, revision int64, baseRevision int64, idempotencyKey string, origin string) (gameauthoring.DraftEdit, error)
 	UseTemplate(ctx context.Context, userUUID string, gameUUID string, templateGameUUID string, baseRevision int64, idempotencyKey string, origin string) (gameauthoring.DraftEdit, error)
 	UploadDraftAsset(ctx context.Context, userUUID string, gameUUID string, key string, content io.Reader, idempotencyKey string, origin string) (gameauthoring.DraftAssetEdit, error)
@@ -124,6 +124,7 @@ func NewHandler(authorizer authorizer, creator gameCreator, editor draftEditor, 
 func (h *Handler) RESTRoutes() []routing.Route {
 	edit := auth.Require(h.authorizer, identity.OperationEditGame)
 	create := auth.Require(h.authorizer, identity.OperationCreateGame)
+	manageVersions := auth.Require(h.authorizer, identity.OperationManageGameVersions)
 	return []routing.Route{
 		{Pattern: "POST /v1/games", Handler: h.handleCreateGame, Authorization: create},
 		{Pattern: "GET /v1/games", Handler: h.handleListGames, Authorization: edit},
@@ -133,7 +134,9 @@ func (h *Handler) RESTRoutes() []routing.Route {
 		{Pattern: "POST /v1/games/{gameUUID}/logo/remove", Handler: h.handleRemoveLogo, Authorization: edit},
 		{Pattern: "POST /v1/games/{gameUUID}/photos", Handler: h.handleAddPhoto, Authorization: edit},
 		{Pattern: "POST /v1/games/{gameUUID}/photos/{photoID}/remove", Handler: h.handleRemovePhoto, Authorization: edit},
-		{Pattern: "POST /v1/games/{gameUUID}/publish", Handler: h.handlePublish, Authorization: edit},
+		{Pattern: "POST /v1/games/{gameUUID}/versions/finish", Handler: h.handleFinishVersion, Authorization: manageVersions},
+		{Pattern: "GET /v1/games/{gameUUID}/versions", Handler: h.handleListGameVersions, Authorization: manageVersions},
+		{Pattern: "PUT /v1/games/{gameUUID}/versions/current", Handler: h.handleChooseVersion, Authorization: manageVersions},
 		{Pattern: "POST /v1/games/{gameUUID}/editions", Handler: h.handleOpenEdition, Authorization: edit},
 		{Pattern: "GET /v1/games/{gameUUID}/draft", Handler: h.handleReadDraft, Authorization: edit},
 		{Pattern: "POST /v1/games/{gameUUID}/draft/changes", Handler: h.handleApplyDraftChanges, Authorization: edit},

@@ -1,6 +1,7 @@
 package games
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"io"
@@ -17,14 +18,13 @@ import (
 	"github.com/diegobermudez03/playhoot/game"
 	"github.com/diegobermudez03/playhoot/identity"
 	"github.com/diegobermudez03/playhoot/orchestrator/gameauthoring"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 func TestHandleRequestAssetUpload(t *testing.T) {
 	expires := time.Date(2026, 11, 7, 10, 15, 0, 0, time.UTC)
-	draft := composergameauthoring.DraftRead{Access: game.EditableVersionFound, Snapshot: sessionpkg.DraftSnapshot{Assets: []sessionpkg.DraftAsset{
-		{Key: "music", Type: "audio", Status: sessionpkg.DraftAssetStatus("missing")},
-		{Key: "orphan", Status: sessionpkg.DraftAssetStatus("undeclared")},
+	draft := composergameauthoring.DraftRead{Access: game.EditableVersionFound, Snapshot: versions.DraftSnapshot{Assets: []versions.DraftAsset{
+		{Key: "music", Type: "audio", Status: versions.DraftAssetStatus("missing")},
+		{Key: "orphan", Status: versions.DraftAssetStatus("undeclared")},
 	}}}
 	request := func(key string) test {
 		return test{method: http.MethodPost, target: "/", gameUUID: gameUUID, pathValues: map[string]string{"key": key}, noStore: true}
@@ -78,12 +78,12 @@ func TestGrantUpload(t *testing.T) {
 	t.Run("an_attached_upload_uses_the_url_up_as_the_grants_user_and_origin", func(t *testing.T) {
 		h, deps := newTestHandler(gomock.NewController(t))
 		deps.grants.EXPECT().ClaimResourceGrant(gomock.Any(), "phg_t").Return(claimed, nil)
-		deps.editor.EXPECT().UploadDraftAsset(gomock.Any(), callerUUID, gameUUID, "music", gomock.Any(), "upload-g1", sessionpkg.DraftOriginMCP).
+		deps.editor.EXPECT().UploadDraftAsset(gomock.Any(), callerUUID, gameUUID, "music", gomock.Any(), "upload-g1", versions.DraftOriginMCP).
 			DoAndReturn(func(_ context.Context, _, _, _ string, content io.Reader, _, _ string) (gameauthoring.DraftAssetEdit, error) {
 				read, err := io.ReadAll(content)
 				require.NoError(t, err)
 				require.Equal(t, "OggS bytes", string(read))
-				return gameauthoring.DraftAssetEdit{Access: game.EditableVersionFound, Result: sessionpkg.DraftAssetResult{Outcome: sessionpkg.DraftAssetAttached, Revision: 4}}, nil
+				return gameauthoring.DraftAssetEdit{Access: game.EditableVersionFound, Result: versions.DraftAssetResult{Outcome: versions.DraftAssetAttached, Revision: 4}}, nil
 			})
 
 		recorder := put(h)
@@ -95,7 +95,7 @@ func TestGrantUpload(t *testing.T) {
 	t.Run("a_failed_upload_gives_the_url_back", func(t *testing.T) {
 		h, deps := newTestHandler(gomock.NewController(t))
 		deps.grants.EXPECT().ClaimResourceGrant(gomock.Any(), "phg_t").Return(claimed, nil)
-		deps.editor.EXPECT().UploadDraftAsset(gomock.Any(), callerUUID, gameUUID, "music", gomock.Any(), "upload-g1", sessionpkg.DraftOriginMCP).
+		deps.editor.EXPECT().UploadDraftAsset(gomock.Any(), callerUUID, gameUUID, "music", gomock.Any(), "upload-g1", versions.DraftOriginMCP).
 			Return(gameauthoring.DraftAssetEdit{}, errors.New("connection reset"))
 		deps.grants.EXPECT().ReleaseResourceGrant(gomock.Any(), "g1").Return(nil)
 
@@ -126,8 +126,8 @@ func TestGrantUpload(t *testing.T) {
 }
 
 func TestMeasures(t *testing.T) {
-	require.Equal(t, "", measures(sessionpkg.DraftAsset{Key: "a"}), "nothing uploaded, nothing measured")
-	require.Equal(t, " (2048 bytes, 640x480)", measures(sessionpkg.DraftAsset{Size: 2048, Width: 640, Height: 480}))
-	require.Equal(t, " (9000 bytes, 2.5 s)", measures(sessionpkg.DraftAsset{Size: 9000, DurationMs: 2500}))
-	require.Equal(t, " (10 bytes)", measures(sessionpkg.DraftAsset{Size: 10}))
+	require.Equal(t, "", measures(versions.DraftAsset{Key: "a"}), "nothing uploaded, nothing measured")
+	require.Equal(t, " (2048 bytes, 640x480)", measures(versions.DraftAsset{Size: 2048, Width: 640, Height: 480}))
+	require.Equal(t, " (9000 bytes, 2.5 s)", measures(versions.DraftAsset{Size: 9000, DurationMs: 2500}))
+	require.Equal(t, " (10 bytes)", measures(versions.DraftAsset{Size: 10}))
 }

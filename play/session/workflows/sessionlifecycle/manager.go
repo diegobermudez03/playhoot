@@ -7,9 +7,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/diegobermudez03/playhoot/play/session/internal/business/sessionlifetime"
-	"github.com/diegobermudez03/playhoot/play/session/internal/objectstore"
-	"github.com/diegobermudez03/playhoot/play/session/storage"
+	"github.com/diegobermudez03/playhoot/play/internal/business/sessionlifetime"
+	"github.com/diegobermudez03/playhoot/play/internal/objectstore"
+	"github.com/diegobermudez03/playhoot/play/storage"
 	internalrepo "github.com/diegobermudez03/playhoot/play/session/workflows/sessionlifecycle/internal/repo"
 	"github.com/diegobermudez03/playhoot/utils"
 )

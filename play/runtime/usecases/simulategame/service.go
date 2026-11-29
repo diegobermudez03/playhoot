@@ -6,6 +6,7 @@
 package simulategame
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"encoding/json"
 	"errors"
@@ -22,7 +23,6 @@ import (
 	"github.com/diegobermudez03/playhoot/play/runtime/internal/business/gamemanifest"
 	"github.com/diegobermudez03/playhoot/play/runtime/sandbox"
 	"github.com/diegobermudez03/playhoot/play/runtime/sandbox/scriptcheck"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 // gameSandbox is the sandbox a simulation runs its game in.
@@ -106,7 +106,7 @@ func New(host gameSandbox, results resultStore) *Service {
 // manifest, and keeps the result for versionUUID (ID, until ExpiresAt). A
 // scenario that cannot be played is answered SimulationInvalid; a game whose
 // script fails is a result with its ScriptError.
-func (s *Service) Simulate(ctx context.Context, versionUUID string, script []byte, profile string, manifest sessionpkg.RuntimeManifest, scenario runtime.Scenario) (runtime.SimulationResult, error) {
+func (s *Service) Simulate(ctx context.Context, versionUUID string, script []byte, profile string, manifest versions.RuntimeManifest, scenario runtime.Scenario) (runtime.SimulationResult, error) {
 	defer logging.Step(ctx, "simulategame.simulate").Close()
 
 	began := s.now()
@@ -175,7 +175,7 @@ func (s *Service) ReadState(ctx context.Context, id string, versionUUID string, 
 	return read, nil
 }
 
-func (s *Service) simulate(ctx context.Context, script []byte, profile string, manifest sessionpkg.RuntimeManifest, scenario runtime.Scenario) (runtime.SimulationResult, error) {
+func (s *Service) simulate(ctx context.Context, script []byte, profile string, manifest versions.RuntimeManifest, scenario runtime.Scenario) (runtime.SimulationResult, error) {
 	rules, err := gamemanifest.Compile(manifest)
 	if err != nil {
 		return runtime.SimulationResult{}, fmt.Errorf("reading the build's manifest: %w", err)

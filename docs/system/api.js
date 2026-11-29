@@ -198,12 +198,6 @@ PH.endpoint({
   invokes: 'game.game-card', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
-  id: 'POST:/v1/games/{g}/publish', transport: 'http', access: 'account', status: 'implemented',
-  name: 'Publish game (retired by H4)',
-  summary: 'Publishes the owner\'s open edition. T-401 removes this endpoint: finishing a version is POST /v1/games/{g}/versions/finish and going public is POST /v1/games/{g}/publication (P04§1,§4).',
-  invokes: 'publish-game', networkLimit: DEFAULT_LIMIT
-});
-PH.endpoint({
   id: 'POST:/v1/games/{g}/editions', transport: 'http', access: 'account', status: 'implemented',
   name: 'Open edition',
   summary: 'Opens a new editable draft of an already-published game.',
@@ -586,19 +580,19 @@ PH.endpoint({ id: 'PUT:/admin/v1/texts', transport: 'http', access: 'admin', sta
 
 // ---------- H4 (T-400 design): versions, publication, Discovery, templates, taxonomy ----------
 PH.endpoint({
-  id: 'POST:/v1/games/{g}/versions/finish', transport: 'http', access: 'account', status: 'planned',
+  id: 'POST:/v1/games/{g}/versions/finish', transport: 'http', access: 'account', status: 'implemented',
   name: 'Finish version',
-  summary: 'The creator declares the open draft finished: ready checks, freeze with assets, and by default it becomes the version new Sessions use (P04§1).',
+  summary: 'The creator declares the open draft finished: ready checks, freeze with assets, and by default it becomes the version new Sessions use (use_for_new_sessions false keeps the current one, P04§1).',
   invokes: 'finalize-version', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
-  id: 'GET:/v1/games/{g}/versions', transport: 'http', access: 'account', status: 'planned',
+  id: 'GET:/v1/games/{g}/versions', transport: 'http', access: 'account', status: 'implemented',
   name: 'List game versions',
   summary: 'The owner\'s version history with each version\'s condition (P04§5, P15§2).',
   invokes: 'list-game-versions', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
-  id: 'PUT:/v1/games/{g}/versions/current', transport: 'http', access: 'account', status: 'planned',
+  id: 'PUT:/v1/games/{g}/versions/current', transport: 'http', access: 'account', status: 'implemented',
   name: 'Choose version for new sessions',
   summary: 'Chooses an EXECUTABLE version for new Sessions, returns to a previous one, or makes the game unavailable (body without a version).',
   invokes: 'switch-current-version', networkLimit: DEFAULT_LIMIT

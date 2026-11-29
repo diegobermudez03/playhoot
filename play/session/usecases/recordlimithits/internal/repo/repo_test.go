@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	"github.com/diegobermudez03/playhoot/play/session/internal/testdb"
+	"github.com/diegobermudez03/playhoot/play/internal/testdb"
 )
 
 type seededSession struct {

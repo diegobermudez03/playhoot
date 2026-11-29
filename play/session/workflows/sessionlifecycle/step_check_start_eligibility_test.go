@@ -10,7 +10,7 @@ import (
 	"go.uber.org/mock/gomock"
 
 	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
-	"github.com/diegobermudez03/playhoot/play/session/internal/objectstore"
+	"github.com/diegobermudez03/playhoot/play/internal/objectstore"
 	internalrepo "github.com/diegobermudez03/playhoot/play/session/workflows/sessionlifecycle/internal/repo"
 )
 

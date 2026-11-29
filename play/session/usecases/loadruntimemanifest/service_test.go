@@ -1,6 +1,7 @@
 package loadruntimemanifest
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"testing"
@@ -19,7 +20,7 @@ func TestLoadRuntimeManifest(t *testing.T) {
 	type test struct {
 		sessionUUID string
 
-		expectedManifest sessionpkg.RuntimeManifest
+		expectedManifest versions.RuntimeManifest
 		expectedErrIs    error
 		expectedErr      bool
 	}
@@ -31,31 +32,31 @@ func TestLoadRuntimeManifest(t *testing.T) {
 	stored := func(manifest string) internalrepo.SessionManifest {
 		return internalrepo.SessionManifest{Manifest: []byte(manifest), InputRequirements: &pressOnly}
 	}
-	pressOnlyRuntime := sessionpkg.RuntimeInputRequirements{Devices: "both", UsesPointerPress: true}
+	pressOnlyRuntime := versions.RuntimeInputRequirements{Devices: "both", UsesPointerPress: true}
 
 	tests := map[string]func(t *testing.T, deps dependencies) test{
 		"valid_manifest": func(t *testing.T, deps dependencies) test {
 			deps.manifests.EXPECT().FindSessionManifest(ctx, sessionUUID).
 				Return(stored(`{"schema_version":1,"players":{"min":2,"max":6}}`), true, nil)
-			return test{sessionUUID: sessionUUID, expectedManifest: sessionpkg.RuntimeManifest{MinPlayers: 2, MaxPlayers: 6, InputRequirements: pressOnlyRuntime}}
+			return test{sessionUUID: sessionUUID, expectedManifest: versions.RuntimeManifest{MinPlayers: 2, MaxPlayers: 6, InputRequirements: pressOnlyRuntime}}
 		},
 		"commands_with_their_payloads": func(t *testing.T, deps dependencies) test {
 			deps.manifests.EXPECT().FindSessionManifest(ctx, sessionUUID).
 				Return(stored(`{"schema_version":1,"players":{"min":1,"max":2},"commands":{"pass":{},"play_card":{"payload":{"card":{"type":"string"}}}}}`), true, nil)
-			return test{sessionUUID: sessionUUID, expectedManifest: sessionpkg.RuntimeManifest{MinPlayers: 1, MaxPlayers: 2, Commands: []sessionpkg.RuntimeCommand{
+			return test{sessionUUID: sessionUUID, expectedManifest: versions.RuntimeManifest{MinPlayers: 1, MaxPlayers: 2, Commands: []versions.RuntimeCommand{
 				{Name: "pass"},
-				{Name: "play_card", Payload: []sessionpkg.RuntimeInput{{Name: "card", Type: "string", Default: []byte(`""`)}}},
+				{Name: "play_card", Payload: []versions.RuntimeInput{{Name: "card", Type: "string", Default: []byte(`""`)}}},
 			}, InputRequirements: pressOnlyRuntime}}
 		},
 		"game_with_update": func(t *testing.T, deps dependencies) test {
 			deps.manifests.EXPECT().FindSessionManifest(ctx, sessionUUID).
 				Return(stored(`{"schema_version":1,"players":{"min":1,"max":2},"entrypoints":["update"]}`), true, nil)
-			return test{sessionUUID: sessionUUID, expectedManifest: sessionpkg.RuntimeManifest{MinPlayers: 1, MaxPlayers: 2, Update: true, InputRequirements: pressOnlyRuntime}}
+			return test{sessionUUID: sessionUUID, expectedManifest: versions.RuntimeManifest{MinPlayers: 1, MaxPlayers: 2, Update: true, InputRequirements: pressOnlyRuntime}}
 		},
 		"game_with_rejoin": func(t *testing.T, deps dependencies) test {
 			deps.manifests.EXPECT().FindSessionManifest(ctx, sessionUUID).
 				Return(stored(`{"schema_version":1,"players":{"min":1,"max":2},"entrypoints":["playerRejoined"]}`), true, nil)
-			return test{sessionUUID: sessionUUID, expectedManifest: sessionpkg.RuntimeManifest{MinPlayers: 1, MaxPlayers: 2, Rejoin: true, InputRequirements: pressOnlyRuntime}}
+			return test{sessionUUID: sessionUUID, expectedManifest: versions.RuntimeManifest{MinPlayers: 1, MaxPlayers: 2, Rejoin: true, InputRequirements: pressOnlyRuntime}}
 		},
 		"invalid_manifest_is_broken_data": func(t *testing.T, deps dependencies) test {
 			deps.manifests.EXPECT().FindSessionManifest(ctx, sessionUUID).
@@ -71,16 +72,16 @@ func TestLoadRuntimeManifest(t *testing.T) {
 				Manifest:          []byte(`{"schema_version":1,"players":{"min":1,"max":2}}`),
 				InputRequirements: &internalrepo.InputRequirements{UsesKeyboard: true, UsesPointerHover: true, Devices: "desktop"},
 			}, true, nil)
-			return test{sessionUUID: sessionUUID, expectedManifest: sessionpkg.RuntimeManifest{MinPlayers: 1, MaxPlayers: 2,
-				InputRequirements: sessionpkg.RuntimeInputRequirements{Devices: "desktop", UsesKeyboard: true, UsesPointerHover: true}}}
+			return test{sessionUUID: sessionUUID, expectedManifest: versions.RuntimeManifest{MinPlayers: 1, MaxPlayers: 2,
+				InputRequirements: versions.RuntimeInputRequirements{Devices: "desktop", UsesKeyboard: true, UsesPointerHover: true}}}
 		},
 		"mobile_devices_are_known": func(t *testing.T, deps dependencies) test {
 			deps.manifests.EXPECT().FindSessionManifest(ctx, sessionUUID).Return(internalrepo.SessionManifest{
 				Manifest:          []byte(`{"schema_version":1,"players":{"min":1,"max":2}}`),
 				InputRequirements: &internalrepo.InputRequirements{UsesPointerPress: true, Devices: "mobile"},
 			}, true, nil)
-			return test{sessionUUID: sessionUUID, expectedManifest: sessionpkg.RuntimeManifest{MinPlayers: 1, MaxPlayers: 2,
-				InputRequirements: sessionpkg.RuntimeInputRequirements{Devices: "mobile", UsesPointerPress: true}}}
+			return test{sessionUUID: sessionUUID, expectedManifest: versions.RuntimeManifest{MinPlayers: 1, MaxPlayers: 2,
+				InputRequirements: versions.RuntimeInputRequirements{Devices: "mobile", UsesPointerPress: true}}}
 		},
 		"missing_input_requirements_is_broken_data": func(t *testing.T, deps dependencies) test {
 			deps.manifests.EXPECT().FindSessionManifest(ctx, sessionUUID).

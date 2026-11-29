@@ -15,8 +15,8 @@ import (
 	"github.com/diegobermudez03/playhoot/monitoring"
 	"github.com/diegobermudez03/playhoot/monitoring/metrics"
 	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
-	"github.com/diegobermudez03/playhoot/play/session/internal/business/gameversion"
-	"github.com/diegobermudez03/playhoot/play/session/internal/business/sessionstatus"
+	"github.com/diegobermudez03/playhoot/play/internal/business/gameversion"
+	"github.com/diegobermudez03/playhoot/play/internal/business/sessionstatus"
 	internalrepo "github.com/diegobermudez03/playhoot/play/session/workflows/sessionlifecycle/internal/repo"
 	"github.com/diegobermudez03/playhoot/utils"
 )
@@ -27,7 +27,7 @@ import (
 type createSessionRepo interface {
 	ClaimCreateSessionRequest(ctx context.Context, tx *gorm.DB, userUUID string, idempotencyKey string, gameUUID string) (uint, *internalrepo.CreateSessionRequest, error)
 	CompleteCreateSessionRequest(ctx context.Context, tx *gorm.DB, requestID uint, outcome string, sessionID *uint) error
-	FindCurrentGameVersion(ctx context.Context, tx *gorm.DB, gameUUID string) (*internalrepo.GameVersion, error)
+	FindGameVersion(ctx context.Context, tx *gorm.DB, gameUUID string, versionUUID string) (*internalrepo.GameVersion, error)
 	CreateSession(ctx context.Context, tx *gorm.DB, gameVersionID uint, createdByUserUUID string, status string, lobbyExpiresAt time.Time, expiresAt time.Time, createdAt time.Time) (internalrepo.CreatedSession, error)
 	CreateJoinCode(ctx context.Context, tx *gorm.DB, sessionID uint, code string, expiresAt time.Time) (bool, error)
 	ReleaseExpiredJoinCode(ctx context.Context, tx *gorm.DB, code string, releasedAt time.Time) (bool, error)
@@ -71,11 +71,12 @@ type createSessionAttempt struct {
 	replayed bool
 }
 
-// CreateSession creates a Session in LOBBY pinned to gameUUID's current
-// version, with a join code valid until the lobby expires. It is idempotent per
+// CreateSession creates a Session in LOBBY pinned to versionUUID, with a
+// join code valid until the lobby expires. The caller resolved the version;
+// this domain only checks it belongs to the Game and can run. Idempotent per
 // (userUUID, idempotencyKey); reusing a key for another Game returns
 // sessionpkg.ErrIdempotencyConflict.
-func (m *Manager) CreateSession(ctx context.Context, userUUID string, gameUUID string, idempotencyKey string) (sessionpkg.CreateSessionResult, error) {
+func (m *Manager) CreateSession(ctx context.Context, userUUID string, gameUUID string, versionUUID string, idempotencyKey string) (sessionpkg.CreateSessionResult, error) {
 	defer logging.Step(ctx, "sessionlifecycle.create_session").Close()
 
 	normalizedUserUUID, err := uuid.Parse(userUUID)
@@ -86,12 +87,16 @@ func (m *Manager) CreateSession(ctx context.Context, userUUID string, gameUUID s
 	if err != nil {
 		return sessionpkg.CreateSessionResult{}, fmt.Errorf("game uuid is not a valid UUID")
 	}
+	normalizedVersionUUID, err := uuid.Parse(versionUUID)
+	if err != nil {
+		return sessionpkg.CreateSessionResult{}, fmt.Errorf("version uuid is not a valid UUID")
+	}
 	if idempotencyKey == "" {
 		return sessionpkg.CreateSessionResult{}, fmt.Errorf("idempotency key is required")
 	}
 
 	attempt, err := utils.RunInDBTransaction(ctx, m.dbServicer, func(ctx context.Context, tx *gorm.DB) (createSessionAttempt, error) {
-		return m.createSessionInTx(ctx, tx, normalizedUserUUID.String(), normalizedGameUUID.String(), idempotencyKey)
+		return m.createSessionInTx(ctx, tx, normalizedUserUUID.String(), normalizedGameUUID.String(), normalizedVersionUUID.String(), idempotencyKey)
 	})
 	if err != nil {
 		return sessionpkg.CreateSessionResult{}, err
@@ -114,7 +119,7 @@ func (m *Manager) CreateSession(ctx context.Context, userUUID string, gameUUID s
 
 // createSessionInTx is CreateSession's work inside its transaction. The
 // arguments are already validated and normalized.
-func (m *Manager) createSessionInTx(ctx context.Context, tx *gorm.DB, userUUID string, gameUUID string, idempotencyKey string) (createSessionAttempt, error) {
+func (m *Manager) createSessionInTx(ctx context.Context, tx *gorm.DB, userUUID string, gameUUID string, versionUUID string, idempotencyKey string) (createSessionAttempt, error) {
 	requestID, existing, err := m.createSessionRepo.ClaimCreateSessionRequest(ctx, tx, userUUID, idempotencyKey, gameUUID)
 	if err != nil {
 		return createSessionAttempt{}, err
@@ -145,22 +150,17 @@ func (m *Manager) createSessionInTx(ctx context.Context, tx *gorm.DB, userUUID s
 		return createSessionAttempt{result: sessionpkg.CreateSessionResult{Outcome: sessionpkg.CreateSessionActiveLimit}}, nil
 	}
 
-	version, err := m.createSessionRepo.FindCurrentGameVersion(ctx, tx, gameUUID)
+	version, err := m.createSessionRepo.FindGameVersion(ctx, tx, gameUUID, versionUUID)
 	if err != nil {
 		return createSessionAttempt{}, err
 	}
-	if version == nil {
+	// A version that is not this Game's, or not executable, cannot run a
+	// Session: the Game is simply unavailable to the caller.
+	if version == nil || !gameversion.Status(version.Status).AllowsSessions() {
 		if err := m.createSessionRepo.CompleteCreateSessionRequest(ctx, tx, requestID, string(sessionpkg.CreateSessionGameUnavailable), nil); err != nil {
 			return createSessionAttempt{}, err
 		}
 		return createSessionAttempt{result: sessionpkg.CreateSessionResult{Outcome: sessionpkg.CreateSessionGameUnavailable}}, nil
-	}
-	if !gameversion.Status(version.Status).AllowsSessions() {
-		// A Game's current version must always be executable (immutable,
-		// scripts ready to run); anything else is broken data, not a Game
-		// that is merely unavailable.
-		monitoring.Alert(ctx, "play game points to a current version that is not executable")
-		return createSessionAttempt{}, fmt.Errorf("current version %d of game %s is %s, not executable", version.ID, gameUUID, version.Status)
 	}
 
 	// Postgres keeps microseconds (now is truncated): the first answer

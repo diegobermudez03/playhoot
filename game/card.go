@@ -39,7 +39,6 @@ type Card struct {
 	Description string
 	Logo        *CardImage
 	Photos      []CardImage
-	Visibility  VisibilityType
 	Published   bool
 	PublishedAt *time.Time
 	// Editing means an edition is open; Publishing that a release is still
@@ -131,7 +130,6 @@ type Release struct {
 	Sequence    int64
 	VersionUUID string
 	Revision    int64
-	Visibility  VisibilityType
 	CompletedAt *time.Time
 	AbandonedAt *time.Time
 }
@@ -175,7 +173,6 @@ type GameSummary struct {
 	GameUUID   string
 	Name       string
 	Published  bool
-	Visibility VisibilityType
 	Editing    bool
 	Publishing bool
 	UpdatedAt  time.Time

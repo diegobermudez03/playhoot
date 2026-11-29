@@ -1,6 +1,7 @@
 package gameauthoring
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"testing"
@@ -9,7 +10,6 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/diegobermudez03/playhoot/game"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 func TestApplyDraftChanges(t *testing.T) {
@@ -20,9 +20,9 @@ func TestApplyDraftChanges(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	change := sessionpkg.DraftChange{BaseRevision: 1, Files: []sessionpkg.DraftFileContent{{Path: "notes.md", Content: "x"}}, IdempotencyKey: testKey, Origin: sessionpkg.DraftOriginWeb}
+	change := versions.DraftChange{BaseRevision: 1, Files: []versions.DraftFileContent{{Path: "notes.md", Content: "x"}}, IdempotencyKey: testKey, Origin: versions.DraftOriginWeb}
 	found := game.EditableVersion{Outcome: game.EditableVersionFound, VersionUUID: testVersionUUID}
-	applied := sessionpkg.DraftChangeResult{Outcome: sessionpkg.DraftChangeApplied, Revision: 2}
+	applied := versions.DraftChangeResult{Outcome: versions.DraftChangeApplied, Revision: 2}
 
 	tests := map[string]func(t *testing.T, deps dependencies) test{
 		"the_owner_changes_the_version_being_built": func(t *testing.T, deps dependencies) test {
@@ -49,34 +49,34 @@ func TestApplyDraftChanges(t *testing.T) {
 		"a_version_play_does_not_have_yet_is_created_and_the_change_applied": func(t *testing.T, deps dependencies) test {
 			deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(found, nil)
 			gomock.InOrder(
-				deps.drafts.EXPECT().ApplyChanges(ctx, testVersionUUID, change).Return(sessionpkg.DraftChangeResult{}, sessionpkg.ErrDraftNotFound),
-				deps.drafts.EXPECT().CreateDraftVersion(ctx, testGameUUID, testVersionUUID, sessionpkg.DraftStart{}).Return(sessionpkg.DraftVersion{Outcome: sessionpkg.DraftCreated, GameUUID: testGameUUID, VersionUUID: testVersionUUID, Revision: 1}, nil),
+				deps.drafts.EXPECT().ApplyChanges(ctx, testVersionUUID, change).Return(versions.DraftChangeResult{}, versions.ErrDraftNotFound),
+				deps.drafts.EXPECT().CreateDraftVersion(ctx, testGameUUID, testVersionUUID, versions.DraftStart{}).Return(versions.DraftVersion{Outcome: versions.DraftCreated, GameUUID: testGameUUID, VersionUUID: testVersionUUID, Revision: 1}, nil),
 				deps.drafts.EXPECT().ApplyChanges(ctx, testVersionUUID, change).Return(applied, nil),
 			)
 			return test{expected: DraftEdit{Access: game.EditableVersionFound, Result: applied}}
 		},
 		"a_failed_repair_is_an_error": func(t *testing.T, deps dependencies) test {
 			deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(found, nil)
-			deps.drafts.EXPECT().ApplyChanges(ctx, testVersionUUID, change).Return(sessionpkg.DraftChangeResult{}, sessionpkg.ErrDraftNotFound)
-			deps.drafts.EXPECT().CreateDraftVersion(ctx, testGameUUID, testVersionUUID, sessionpkg.DraftStart{}).Return(sessionpkg.DraftVersion{}, errors.New("database down"))
+			deps.drafts.EXPECT().ApplyChanges(ctx, testVersionUUID, change).Return(versions.DraftChangeResult{}, versions.ErrDraftNotFound)
+			deps.drafts.EXPECT().CreateDraftVersion(ctx, testGameUUID, testVersionUUID, versions.DraftStart{}).Return(versions.DraftVersion{}, errors.New("database down"))
 			return test{expectErr: true}
 		},
 		"another_version_being_built_in_play_is_broken_data": func(t *testing.T, deps dependencies) test {
 			deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(found, nil)
-			deps.drafts.EXPECT().ApplyChanges(ctx, testVersionUUID, change).Return(sessionpkg.DraftChangeResult{}, sessionpkg.ErrDraftNotFound)
-			deps.drafts.EXPECT().CreateDraftVersion(ctx, testGameUUID, testVersionUUID, sessionpkg.DraftStart{}).Return(sessionpkg.DraftVersion{Outcome: sessionpkg.DraftAnotherOpen, VersionUUID: "other"}, nil)
+			deps.drafts.EXPECT().ApplyChanges(ctx, testVersionUUID, change).Return(versions.DraftChangeResult{}, versions.ErrDraftNotFound)
+			deps.drafts.EXPECT().CreateDraftVersion(ctx, testGameUUID, testVersionUUID, versions.DraftStart{}).Return(versions.DraftVersion{Outcome: versions.DraftAnotherOpen, VersionUUID: "other"}, nil)
 			return test{expectErr: true}
 		},
 		"still_missing_after_the_repair_is_an_error": func(t *testing.T, deps dependencies) test {
 			deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(found, nil)
-			deps.drafts.EXPECT().ApplyChanges(ctx, testVersionUUID, change).Return(sessionpkg.DraftChangeResult{}, sessionpkg.ErrDraftNotFound).Times(2)
-			deps.drafts.EXPECT().CreateDraftVersion(ctx, testGameUUID, testVersionUUID, sessionpkg.DraftStart{}).Return(sessionpkg.DraftVersion{Outcome: sessionpkg.DraftAlreadyCreated}, nil)
+			deps.drafts.EXPECT().ApplyChanges(ctx, testVersionUUID, change).Return(versions.DraftChangeResult{}, versions.ErrDraftNotFound).Times(2)
+			deps.drafts.EXPECT().CreateDraftVersion(ctx, testGameUUID, testVersionUUID, versions.DraftStart{}).Return(versions.DraftVersion{Outcome: versions.DraftAlreadyCreated}, nil)
 			return test{expectErr: true}
 		},
 		"a_reused_key_keeps_its_error": func(t *testing.T, deps dependencies) test {
 			deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(found, nil)
-			deps.drafts.EXPECT().ApplyChanges(ctx, testVersionUUID, change).Return(sessionpkg.DraftChangeResult{}, sessionpkg.ErrIdempotencyConflict)
-			return test{expectErr: true, expectedErrorIs: sessionpkg.ErrIdempotencyConflict}
+			deps.drafts.EXPECT().ApplyChanges(ctx, testVersionUUID, change).Return(versions.DraftChangeResult{}, versions.ErrIdempotencyConflict)
+			return test{expectErr: true, expectedErrorIs: versions.ErrIdempotencyConflict}
 		},
 		"authorization_fails": func(t *testing.T, deps dependencies) test {
 			deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(game.EditableVersion{}, errors.New("database down"))
@@ -106,14 +106,14 @@ func TestApplyDraftChanges(t *testing.T) {
 
 func TestRestoreDraftRevision(t *testing.T) {
 	ctx := context.Background()
-	restored := sessionpkg.DraftChangeResult{Outcome: sessionpkg.DraftChangeApplied, Revision: 3}
+	restored := versions.DraftChangeResult{Outcome: versions.DraftChangeApplied, Revision: 3}
 
 	t.Run("the_owner_restores_a_revision", func(t *testing.T) {
 		manager, deps := newTestManager(t)
 		deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(game.EditableVersion{Outcome: game.EditableVersionFound, VersionUUID: testVersionUUID}, nil)
-		deps.drafts.EXPECT().RestoreRevision(ctx, testVersionUUID, int64(1), int64(2), testKey, sessionpkg.DraftOriginWeb).Return(restored, nil)
+		deps.drafts.EXPECT().RestoreRevision(ctx, testVersionUUID, int64(1), int64(2), testKey, versions.DraftOriginWeb).Return(restored, nil)
 
-		result, err := manager.RestoreDraftRevision(ctx, testUserUUID, testGameUUID, 1, 2, testKey, sessionpkg.DraftOriginWeb)
+		result, err := manager.RestoreDraftRevision(ctx, testUserUUID, testGameUUID, 1, 2, testKey, versions.DraftOriginWeb)
 
 		require.NoError(t, err)
 		require.Equal(t, DraftEdit{Access: game.EditableVersionFound, Result: restored}, result)
@@ -123,7 +123,7 @@ func TestRestoreDraftRevision(t *testing.T) {
 		manager, deps := newTestManager(t)
 		deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(game.EditableVersion{Outcome: game.EditableVersionNotFound}, nil)
 
-		result, err := manager.RestoreDraftRevision(ctx, testUserUUID, testGameUUID, 1, 2, testKey, sessionpkg.DraftOriginWeb)
+		result, err := manager.RestoreDraftRevision(ctx, testUserUUID, testGameUUID, 1, 2, testKey, versions.DraftOriginWeb)
 
 		require.NoError(t, err)
 		require.Equal(t, DraftEdit{Access: game.EditableVersionNotFound}, result)
@@ -137,7 +137,7 @@ func TestEnsureDraft(t *testing.T) {
 	t.Run("a_missing_version_is_created", func(t *testing.T) {
 		manager, deps := newTestManager(t)
 		deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(found, nil)
-		deps.drafts.EXPECT().CreateDraftVersion(ctx, testGameUUID, testVersionUUID, sessionpkg.DraftStart{}).Return(sessionpkg.DraftVersion{Outcome: sessionpkg.DraftCreated}, nil)
+		deps.drafts.EXPECT().CreateDraftVersion(ctx, testGameUUID, testVersionUUID, versions.DraftStart{}).Return(versions.DraftVersion{Outcome: versions.DraftCreated}, nil)
 
 		access, err := manager.EnsureDraft(ctx, testUserUUID, testGameUUID)
 
@@ -148,7 +148,7 @@ func TestEnsureDraft(t *testing.T) {
 	t.Run("a_present_version_is_kept", func(t *testing.T) {
 		manager, deps := newTestManager(t)
 		deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(found, nil)
-		deps.drafts.EXPECT().CreateDraftVersion(ctx, testGameUUID, testVersionUUID, sessionpkg.DraftStart{}).Return(sessionpkg.DraftVersion{Outcome: sessionpkg.DraftAlreadyCreated}, nil)
+		deps.drafts.EXPECT().CreateDraftVersion(ctx, testGameUUID, testVersionUUID, versions.DraftStart{}).Return(versions.DraftVersion{Outcome: versions.DraftAlreadyCreated}, nil)
 
 		access, err := manager.EnsureDraft(ctx, testUserUUID, testGameUUID)
 
@@ -169,7 +169,7 @@ func TestEnsureDraft(t *testing.T) {
 	t.Run("another_version_being_built_is_broken_data", func(t *testing.T) {
 		manager, deps := newTestManager(t)
 		deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(found, nil)
-		deps.drafts.EXPECT().CreateDraftVersion(ctx, testGameUUID, testVersionUUID, sessionpkg.DraftStart{}).Return(sessionpkg.DraftVersion{Outcome: sessionpkg.DraftAnotherOpen, VersionUUID: "other"}, nil)
+		deps.drafts.EXPECT().CreateDraftVersion(ctx, testGameUUID, testVersionUUID, versions.DraftStart{}).Return(versions.DraftVersion{Outcome: versions.DraftAnotherOpen, VersionUUID: "other"}, nil)
 
 		_, err := manager.EnsureDraft(ctx, testUserUUID, testGameUUID)
 

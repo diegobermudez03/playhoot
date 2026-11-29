@@ -1,6 +1,7 @@
 package gameauthoring
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"fmt"
@@ -8,7 +9,6 @@ import (
 	"github.com/diegobermudez03/playhoot/game"
 	"github.com/diegobermudez03/playhoot/logging"
 	"github.com/diegobermudez03/playhoot/monitoring"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 //go:generate mockgen -package=gameauthoring -destination=template_mock_test.go . templateFinder
@@ -49,9 +49,9 @@ func (m *Manager) UseTemplate(ctx context.Context, userUUID string, gameUUID str
 		return DraftEdit{}, err
 	}
 	var uncopiable bool
-	edit, err := m.editDraft(ctx, userUUID, gameUUID, func(versionUUID string) (sessionpkg.DraftChangeResult, error) {
-		result, err := m.drafts.ApplyTemplate(ctx, versionUUID, sessionpkg.DraftTemplate{GameUUID: source.GameUUID, VersionUUID: source.VersionUUID}, baseRevision, idempotencyKey, origin)
-		uncopiable = errors.Is(err, sessionpkg.ErrDraftTemplateNotFound)
+	edit, err := m.editDraft(ctx, userUUID, gameUUID, func(versionUUID string) (versions.DraftChangeResult, error) {
+		result, err := m.drafts.ApplyTemplate(ctx, versionUUID, versions.DraftTemplate{GameUUID: source.GameUUID, VersionUUID: source.VersionUUID}, baseRevision, idempotencyKey, origin)
+		uncopiable = errors.Is(err, versions.ErrDraftTemplateNotFound)
 		return result, err
 	})
 	if uncopiable {
@@ -65,9 +65,9 @@ func (m *Manager) UseTemplate(ctx context.Context, userUUID string, gameUUID str
 // draftStart is what the version Game Management names for editable starts
 // from in Play: the template its first edition started from, or the
 // published version an edition continues.
-func draftStart(editable game.EditableVersion) sessionpkg.DraftStart {
+func draftStart(editable game.EditableVersion) versions.DraftStart {
 	if editable.Template != nil {
-		return sessionpkg.DraftStart{FromVersionUUID: editable.Template.VersionUUID, TemplateGameUUID: editable.Template.GameUUID}
+		return versions.DraftStart{FromVersionUUID: editable.Template.VersionUUID, TemplateGameUUID: editable.Template.GameUUID}
 	}
-	return sessionpkg.DraftStart{FromVersionUUID: editable.BaseVersionUUID}
+	return versions.DraftStart{FromVersionUUID: editable.BaseVersionUUID}
 }

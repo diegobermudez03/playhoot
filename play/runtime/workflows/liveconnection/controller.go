@@ -1,6 +1,7 @@
 package liveconnection
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"fmt"
@@ -25,7 +26,7 @@ import (
 // manifestLoader reads the manifest of the game version a Session is pinned
 // to, which its controller keeps for the Session's lifetime.
 type manifestLoader interface {
-	LoadRuntimeManifest(ctx context.Context, sessionUUID string) (sessionpkg.RuntimeManifest, error)
+	LoadRuntimeManifest(ctx context.Context, sessionUUID string) (versions.RuntimeManifest, error)
 }
 
 // ownerReleaser gives up this instance's ownership of a Session.

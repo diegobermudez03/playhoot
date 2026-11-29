@@ -1,6 +1,7 @@
 package games
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,7 +10,6 @@ import (
 	"github.com/diegobermudez03/playhoot/api/internal/httpx"
 	"github.com/diegobermudez03/playhoot/logging"
 	"github.com/diegobermudez03/playhoot/orchestrator/gameauthoring"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 // changeFormat names the change envelope, the same text an AI produces for a
@@ -119,17 +119,17 @@ func (h *Handler) ApplyChanges(ctx context.Context, by Caller, rawGameUUID strin
 	if refusal := idempotencyKeyRefusal(req.IdempotencyKey, "idempotency_key"); refusal != nil {
 		return ChangeResponse{}, refusal
 	}
-	change := sessionpkg.DraftChange{
+	change := versions.DraftChange{
 		BaseRevision:   *req.BaseRevision,
 		Delete:         req.Delete,
 		IdempotencyKey: req.IdempotencyKey,
 		Origin:         by.Origin,
 	}
 	for _, file := range req.Files {
-		change.Files = append(change.Files, sessionpkg.DraftFileContent{Path: file.Path, Content: file.Content})
+		change.Files = append(change.Files, versions.DraftFileContent{Path: file.Path, Content: file.Content})
 	}
 	for _, edit := range req.Edits {
-		change.Edits = append(change.Edits, sessionpkg.DraftFileEdit{Path: edit.Path, Find: edit.Find, Replace: edit.Replace, All: edit.All})
+		change.Edits = append(change.Edits, versions.DraftFileEdit{Path: edit.Path, Find: edit.Find, Replace: edit.Replace, All: edit.All})
 	}
 	edit, err := h.editor.ApplyDraftChanges(ctx, by.UserUUID, gameUUID, change)
 	return editAnswer(ctx, edit, err, "applying draft changes")
@@ -189,7 +189,7 @@ func writeChange(w http.ResponseWriter, response ChangeResponse, refusal *Refusa
 func editAnswer(ctx context.Context, edit gameauthoring.DraftEdit, err error, what string) (ChangeResponse, *Refusal) {
 	if err != nil {
 		logging.LogError(ctx, err)
-		if errors.Is(err, sessionpkg.ErrIdempotencyConflict) {
+		if errors.Is(err, versions.ErrIdempotencyConflict) {
 			return ChangeResponse{}, refuseCoded(http.StatusConflict, codeIdempotencyConflict, "idempotency key reused with a conflicting request")
 		}
 		return ChangeResponse{}, refuse(http.StatusInternalServerError, what+" failed")
@@ -200,19 +200,19 @@ func editAnswer(ctx context.Context, edit gameauthoring.DraftEdit, err error, wh
 	result := edit.Result
 	logging.LogFields(ctx, logging.Field("draft_outcome", string(result.Outcome)), logging.Field("replayed", result.Replayed))
 	switch result.Outcome {
-	case sessionpkg.DraftChangeApplied, sessionpkg.DraftChangeUnchanged:
+	case versions.DraftChangeApplied, versions.DraftChangeUnchanged:
 		return ChangeResponse{Outcome: string(result.Outcome), Revision: result.Revision, Build: buildStatus(result.Build), Changes: changesBody(result.Changes), Diffs: diffsBody(result.Diffs)}, nil
-	case sessionpkg.DraftChangeConflict:
+	case versions.DraftChangeConflict:
 		return ChangeResponse{}, &Refusal{Status: http.StatusConflict, Body: conflictResponse{
 			ErrorResponse:   httpx.ErrorResponse{Code: codeRevisionConflict, Message: "the draft changed since base_revision; read it again and redo the change on the current revision"},
 			CurrentRevision: result.Revision,
 		}}
-	case sessionpkg.DraftChangeInvalid:
+	case versions.DraftChangeInvalid:
 		return ChangeResponse{}, &Refusal{Status: http.StatusUnprocessableEntity, Body: invalidChangeResponse{
 			ErrorResponse: httpx.ErrorResponse{Code: codeInvalidChange, Message: "the change was not applied; see diagnostics"},
 			Diagnostics:   diagnostics(result.Diagnostics),
 		}}
-	case sessionpkg.DraftChangeNotEditable:
+	case versions.DraftChangeNotEditable:
 		return ChangeResponse{}, refuseCoded(http.StatusConflict, codeNotEditable, "the version can no longer be changed")
 	default:
 		logging.LogFields(ctx, logging.Field("unknown_draft_outcome", string(result.Outcome)))
@@ -221,7 +221,7 @@ func editAnswer(ctx context.Context, edit gameauthoring.DraftEdit, err error, wh
 }
 
 // diffsBody is the edited files' diffs as answered.
-func diffsBody(diffs []sessionpkg.DraftFileDiff) []FileDiffResponse {
+func diffsBody(diffs []versions.DraftFileDiff) []FileDiffResponse {
 	if len(diffs) == 0 {
 		return nil
 	}

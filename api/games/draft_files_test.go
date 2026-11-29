@@ -1,6 +1,7 @@
 package games
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"net/http"
 	"strings"
 	"testing"
@@ -10,13 +11,12 @@ import (
 
 	composergameauthoring "github.com/diegobermudez03/playhoot/composer/gameauthoring"
 	"github.com/diegobermudez03/playhoot/game"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 func TestHandleReadDraftChanged(t *testing.T) {
-	changes := sessionpkg.DraftRevisionChanges{
+	changes := versions.DraftRevisionChanges{
 		Since: 2, Revision: 4,
-		Files:    []sessionpkg.DraftFile{{Path: "server/game.ts", SHA256: "s", Size: 3}, {Path: "shared/new.ts", SHA256: "n", Size: 1}},
+		Files:    []versions.DraftFile{{Path: "server/game.ts", SHA256: "s", Size: 3}, {Path: "shared/new.ts", SHA256: "n", Size: 1}},
 		Added:    []string{"shared/new.ts"},
 		Modified: []string{"server/game.ts"},
 		Deleted:  []string{"shared/old.ts"},
@@ -36,7 +36,7 @@ func TestHandleReadDraftChanged(t *testing.T) {
 		},
 		"up_to_a_pinned_revision": func(t *testing.T, deps dependencies) test {
 			deps.reader.EXPECT().ReadDraftChanges(gomock.Any(), callerUUID, gameUUID, int64(0), int64(3)).
-				Return(composergameauthoring.DraftChanges{Access: game.EditableVersionFound, Changes: sessionpkg.DraftRevisionChanges{Revision: 3}}, nil)
+				Return(composergameauthoring.DraftChanges{Access: game.EditableVersionFound, Changes: versions.DraftRevisionChanges{Revision: 3}}, nil)
 			tc := get("/?revision=3")
 			tc.expectedCode = http.StatusOK
 			tc.expectedBody = `{"since":0,"revision":3,"files":[],"added":[],"modified":[],"deleted":[]}`
@@ -44,7 +44,7 @@ func TestHandleReadDraftChanged(t *testing.T) {
 		},
 		"a_revision_it_lacks": func(t *testing.T, deps dependencies) test {
 			deps.reader.EXPECT().ReadDraftChanges(gomock.Any(), callerUUID, gameUUID, int64(9), int64(0)).
-				Return(composergameauthoring.DraftChanges{}, sessionpkg.ErrDraftRevisionNotFound)
+				Return(composergameauthoring.DraftChanges{}, versions.ErrDraftRevisionNotFound)
 			tc := get("/?since=9")
 			tc.expectedCode = http.StatusNotFound
 			return tc
@@ -107,7 +107,7 @@ func TestAIContextKeepsTheFirstDiagnostics(t *testing.T) {
 	h, deps := newTestHandler(gomock.NewController(t))
 	snapshot := aiSnapshot("x")
 	for range maxContextDiagnostics + 5 {
-		snapshot.Build.Diagnostics = append(snapshot.Build.Diagnostics, sessionpkg.DraftBuildDiagnostic{Stage: "types", File: "server/game.ts", Line: 1, Message: "again"})
+		snapshot.Build.Diagnostics = append(snapshot.Build.Diagnostics, versions.DraftBuildDiagnostic{Stage: "types", File: "server/game.ts", Line: 1, Message: "again"})
 	}
 	deps.reader.EXPECT().ReadDraft(gomock.Any(), callerUUID, gameUUID, int64(0), true).
 		Return(composergameauthoring.DraftRead{Access: game.EditableVersionFound, Snapshot: snapshot}, nil)

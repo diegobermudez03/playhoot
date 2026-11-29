@@ -15,7 +15,6 @@ type OwnedGame struct {
 	UUID        string
 	OwnerUUID   string
 	Name        string
-	Visibility  string
 	PublishedAt *time.Time
 }
 
@@ -24,7 +23,7 @@ type OwnedGame struct {
 func (r *Repo) LockGame(ctx context.Context, tx *gorm.DB, gameUUID string) (*OwnedGame, error) {
 	var found []OwnedGame
 	if err := tx.WithContext(ctx).Raw(`
-		SELECT id, uuid, owner_uuid, name, visibility, published_at
+		SELECT id, uuid, owner_uuid, name, published_at
 		FROM games WHERE uuid = ? AND deleted_at IS NULL
 		FOR UPDATE
 	`, gameUUID).Scan(&found).Error; err != nil {
@@ -66,7 +65,6 @@ type ReleaseRecord struct {
 	EditionUUID    string
 	Sequence       int64
 	Revision       int64
-	Visibility     string
 	IdempotencyKey string
 	CompletedAt    *time.Time
 	AbandonedAt    *time.Time
@@ -74,7 +72,7 @@ type ReleaseRecord struct {
 
 const selectRelease = `
 	SELECT r.id, r.uuid, r.game_id, g.uuid AS game_uuid, r.edition_id, e.uuid AS edition_uuid,
-		r.sequence, r.revision, r.visibility, r.idempotency_key, r.completed_at, r.abandoned_at
+		r.sequence, r.revision, r.idempotency_key, r.completed_at, r.abandoned_at
 	FROM game_releases r
 	JOIN games g ON g.id = r.game_id
 	JOIN game_editions e ON e.id = r.edition_id
@@ -127,7 +125,6 @@ type NewRelease struct {
 	EditionID      uint
 	Sequence       int64
 	Revision       int64
-	Visibility     string
 	OwnerUUID      string
 	IdempotencyKey string
 	CreatedAt      time.Time
@@ -140,7 +137,6 @@ type releaseRow struct {
 	EditionID      uint
 	Sequence       int64
 	Revision       int64
-	Visibility     string
 	OwnerUUID      string
 	IdempotencyKey string
 	CreatedAt      time.Time
@@ -152,7 +148,7 @@ func (releaseRow) TableName() string { return "game_releases" }
 func (r *Repo) CreateRelease(ctx context.Context, tx *gorm.DB, release NewRelease) error {
 	row := releaseRow{
 		UUID: release.UUID, GameID: release.GameID, EditionID: release.EditionID, Sequence: release.Sequence,
-		Revision: release.Revision, Visibility: release.Visibility, OwnerUUID: release.OwnerUUID,
+		Revision: release.Revision, OwnerUUID: release.OwnerUUID,
 		IdempotencyKey: release.IdempotencyKey, CreatedAt: release.CreatedAt,
 	}
 	if err := tx.WithContext(ctx).Create(&row).Error; err != nil {
@@ -206,34 +202,19 @@ func (r *Repo) ChangeEditionStatus(ctx context.Context, tx *gorm.DB, editionID u
 	return true, nil
 }
 
-// MarkPublished records that gameID was published with visibility at: its
-// first publication time once, its visibility, and the history of what
-// changed (game_histories keeps only changed fields).
-func (r *Repo) MarkPublished(ctx context.Context, tx *gorm.DB, game OwnedGame, visibility string, at time.Time) error {
-	if err := tx.WithContext(ctx).Exec(`
-		UPDATE games SET published_at = ? WHERE id = ? AND published_at IS NULL
-	`, at, game.ID).Error; err != nil {
-		return fmt.Errorf("recording first publication: %s", err)
-	}
-	if err := tx.WithContext(ctx).Exec(`
-		UPDATE games SET visibility = ?, updated_at = ? WHERE id = ?
-	`, visibility, at, game.ID).Error; err != nil {
-		return fmt.Errorf("recording visibility: %s", err)
-	}
-	history := gameHistoryRow{GameID: game.ID, CreatedAt: at}
-	changed := false
-	if game.PublishedAt == nil {
-		published := true
-		history.IsPublished = &published
-		changed = true
-	}
-	if game.Visibility != visibility {
-		history.Visibility = &visibility
-		changed = true
-	}
-	if !changed {
+// MarkFirstPublication records gameID's first publication time, written
+// once, and the history row that says the Game became published.
+func (r *Repo) MarkFirstPublication(ctx context.Context, tx *gorm.DB, game OwnedGame, at time.Time) error {
+	if game.PublishedAt != nil {
 		return nil
 	}
+	if err := tx.WithContext(ctx).Exec(`
+		UPDATE games SET published_at = ?, updated_at = ? WHERE id = ? AND published_at IS NULL
+	`, at, at, game.ID).Error; err != nil {
+		return fmt.Errorf("recording first publication: %s", err)
+	}
+	published := true
+	history := gameHistoryRow{GameID: game.ID, IsPublished: &published, CreatedAt: at}
 	if err := tx.WithContext(ctx).Create(&history).Error; err != nil {
 		return fmt.Errorf("recording publication history: %s", err)
 	}

@@ -190,7 +190,7 @@ PH.table({
 PH.operation({
   id: 'play.session.create-session', domain: 'play.session', kind: 'workflow', effect: 'write', status: 'implemented',
   name: 'CreateSession',
-  summary: 'Creates a Session in lobby on the game\'s current executable version, with a join code.',
+  summary: 'Creates a Session in lobby on the version the caller resolved, with a join code.',
   reads: ['play.versions.play_games', 'play.versions.play_game_versions', 'play.session.play_sessions'],
   writes: [
     'play.session.play_create_session_requests',
@@ -202,10 +202,10 @@ PH.operation({
     'Everything happens in one transaction.',
     'The same user and key return the first outcome; the same key with another game is a conflict.',
     'A creator has at most the allowed number of live Sessions (lobby or running); otherwise active_session_limit.',
-    'A game without a current version is game_unavailable.',
+    'The version to pin arrives from the orchestrator, which resolved it in game (the owner\'s chosen version, or the offered one for anyone else, D-045); this domain only verifies it is EXECUTABLE and belongs to the game.',
+    'A version that is not this game\'s, or not executable, is game_unavailable — the same answer as an unknown game.',
     'The Session is pinned to that version for its whole life.',
-    'The join code has 6 characters from an alphabet without 0, O, 1, I, L.',
-    'H4 (planned, T-401): the version to pin arrives from the orchestrator, which resolved it in game (the owner\'s chosen version, or the offered approved one for anyone else, D-045); play.session only verifies it is EXECUTABLE and pins it.'
+    'The join code has 6 characters from an alphabet without 0, O, 1, I, L.'
   ],
   limits: [
     { what: 'Live Sessions per creator', value: '1 by default (environment setting)', source: 'plan' },
@@ -216,7 +216,7 @@ PH.operation({
   steps: [
     'Claim the request (user, key).',
     'Lock the creator and count their live Sessions.',
-    'Verify the version handed in by the orchestrator is EXECUTABLE (H4; until T-401 it still resolves the game\'s current version itself).',
+    'Verify the version handed in by the orchestrator belongs to the game and is EXECUTABLE.',
     'Create the LOBBY Session and record its first status.',
     'Assign a free join code.',
     'Complete the request with the outcome.'

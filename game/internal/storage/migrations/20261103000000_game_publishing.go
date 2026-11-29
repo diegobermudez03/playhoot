@@ -62,7 +62,6 @@ func migration20261103000000GamePublishing() *gormigrate.Migration {
 					edition_id BIGINT NOT NULL,
 					sequence BIGINT NOT NULL,
 					revision BIGINT NOT NULL,
-					visibility TEXT NOT NULL,
 					owner_uuid UUID NOT NULL,
 					idempotency_key TEXT NOT NULL,
 					created_at TIMESTAMPTZ NOT NULL,

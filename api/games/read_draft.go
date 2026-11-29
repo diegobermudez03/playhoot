@@ -1,6 +1,7 @@
 package games
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"net/http"
@@ -10,7 +11,6 @@ import (
 	"github.com/diegobermudez03/playhoot/api/internal/httpx"
 	"github.com/diegobermudez03/playhoot/game"
 	"github.com/diegobermudez03/playhoot/logging"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 type draftFileResponse struct {
@@ -117,35 +117,35 @@ func (h *Handler) handleReadDraft(w http.ResponseWriter, r *http.Request) {
 // loadDraft reads a revision of the game's version being built (0: the
 // current one), creating the version first when its creation stopped before
 // Play had it.
-func (h *Handler) loadDraft(ctx context.Context, userUUID string, gameUUID string, revision int64, withContent bool) (sessionpkg.DraftSnapshot, string, *Refusal) {
+func (h *Handler) loadDraft(ctx context.Context, userUUID string, gameUUID string, revision int64, withContent bool) (versions.DraftSnapshot, string, *Refusal) {
 	read, err := h.reader.ReadDraft(ctx, userUUID, gameUUID, revision, withContent)
 	if err == nil && read.Missing {
 		// The game's creation stopped before Play had its version: create it
 		// and read once more.
 		if refusal := h.ensureDraft(ctx, userUUID, gameUUID); refusal != nil {
-			return sessionpkg.DraftSnapshot{}, "", refusal
+			return versions.DraftSnapshot{}, "", refusal
 		}
 		read, err = h.reader.ReadDraft(ctx, userUUID, gameUUID, revision, withContent)
 	}
 	if err != nil {
 		logging.LogError(ctx, err)
-		if errors.Is(err, sessionpkg.ErrDraftRevisionNotFound) {
-			return sessionpkg.DraftSnapshot{}, "", refuseCoded(http.StatusNotFound, codeRevisionNotFound, "the draft has no such revision")
+		if errors.Is(err, versions.ErrDraftRevisionNotFound) {
+			return versions.DraftSnapshot{}, "", refuseCoded(http.StatusNotFound, codeRevisionNotFound, "the draft has no such revision")
 		}
-		return sessionpkg.DraftSnapshot{}, "", refuse(http.StatusInternalServerError, "reading draft failed")
+		return versions.DraftSnapshot{}, "", refuse(http.StatusInternalServerError, "reading draft failed")
 	}
 	if refusal := accessRefusal(read.Access); refusal != nil {
-		return sessionpkg.DraftSnapshot{}, "", refusal
+		return versions.DraftSnapshot{}, "", refusal
 	}
 	if read.Missing {
 		logging.LogFields(ctx, logging.Field("wiring_error", "draft still missing after it was ensured"))
-		return sessionpkg.DraftSnapshot{}, "", refuse(http.StatusInternalServerError, "reading draft failed")
+		return versions.DraftSnapshot{}, "", refuse(http.StatusInternalServerError, "reading draft failed")
 	}
 	return read.Snapshot, read.GameName, nil
 }
 
 // draftBody is a read of the version being built as the API answers it.
-func draftBody(snapshot sessionpkg.DraftSnapshot) draftResponse {
+func draftBody(snapshot versions.DraftSnapshot) draftResponse {
 	files := make([]draftFileResponse, len(snapshot.Files))
 	for i, file := range snapshot.Files {
 		files[i] = draftFileResponse{Path: file.Path, SHA256: file.SHA256, Size: file.Size, Content: file.Content}
@@ -204,8 +204,8 @@ func (h *Handler) handleListDraftRevisions(w http.ResponseWriter, r *http.Reques
 	var limit int
 	if raw := query.Get("limit"); raw != "" {
 		parsed, err := strconv.Atoi(raw)
-		if err != nil || parsed < 1 || parsed > sessionpkg.MaxDraftRevisionsPage {
-			httpx.WriteError(w, http.StatusBadRequest, "limit must be between 1 and "+strconv.Itoa(sessionpkg.MaxDraftRevisionsPage))
+		if err != nil || parsed < 1 || parsed > versions.MaxDraftRevisionsPage {
+			httpx.WriteError(w, http.StatusBadRequest, "limit must be between 1 and "+strconv.Itoa(versions.MaxDraftRevisionsPage))
 			return
 		}
 		limit = parsed
@@ -226,8 +226,8 @@ func (h *Handler) ListRevisions(ctx context.Context, userUUID string, rawGameUUI
 	if refusal != nil {
 		return nil, refusal
 	}
-	if before < 0 || limit < 0 || limit > sessionpkg.MaxDraftRevisionsPage {
-		return nil, refuse(http.StatusBadRequest, "before must be a revision number and limit at most "+strconv.Itoa(sessionpkg.MaxDraftRevisionsPage))
+	if before < 0 || limit < 0 || limit > versions.MaxDraftRevisionsPage {
+		return nil, refuse(http.StatusBadRequest, "before must be a revision number and limit at most "+strconv.Itoa(versions.MaxDraftRevisionsPage))
 	}
 	listed, err := h.reader.ListDraftRevisions(ctx, userUUID, gameUUID, before, limit)
 	if err == nil && listed.Missing {
@@ -276,7 +276,7 @@ func writeAccessRefusal(w http.ResponseWriter, access game.EditableVersionOutcom
 	return true
 }
 
-func diagnostics(list []sessionpkg.DraftDiagnostic) []diagnosticResponse {
+func diagnostics(list []versions.DraftDiagnostic) []diagnosticResponse {
 	result := make([]diagnosticResponse, len(list))
 	for i, diagnostic := range list {
 		result[i] = diagnosticResponse{Path: diagnostic.Path, Code: diagnostic.Code, Edit: diagnostic.Edit, Message: diagnostic.Message}
@@ -285,7 +285,7 @@ func diagnostics(list []sessionpkg.DraftDiagnostic) []diagnosticResponse {
 }
 
 // revisionBody is a history entry with its provenance as answered.
-func revisionBody(revision sessionpkg.DraftRevision) RevisionResponse {
+func revisionBody(revision versions.DraftRevision) RevisionResponse {
 	body := RevisionResponse{
 		Number: revision.Number, Kind: revision.Kind, Origin: revision.Origin, Actor: revision.Actor,
 		Parent: revision.Parent, RestoredFrom: revision.RestoredFrom, SDK: revision.SDK,

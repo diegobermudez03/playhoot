@@ -1,6 +1,7 @@
 package liveconnection
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"testing"
@@ -68,7 +69,7 @@ func TestTerminateSession(t *testing.T) {
 			var admin runtime.AdminConnection
 			if tc.live {
 				deps.adminJoins.EXPECT().EligibleToJoinAsAdmin(anyCtx, sessionUUID, "creator").Return(sessionpkg.AdminJoinEligible, nil)
-				deps.manifests.EXPECT().LoadRuntimeManifest(anyCtx, sessionUUID).Return(sessionpkg.RuntimeManifest{MinPlayers: 1, MaxPlayers: 4}, nil)
+				deps.manifests.EXPECT().LoadRuntimeManifest(anyCtx, sessionUUID).Return(versions.RuntimeManifest{MinPlayers: 1, MaxPlayers: 4}, nil)
 				attached, err := resolver.AttachAdmin(context.Background(), sessionUUID, "creator", 1)
 				require.NoError(t, err)
 				admin = attached.Connection

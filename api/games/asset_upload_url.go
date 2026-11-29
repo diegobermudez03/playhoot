@@ -1,6 +1,7 @@
 package games
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"net/http"
@@ -15,7 +16,6 @@ import (
 	"github.com/diegobermudez03/playhoot/game"
 	"github.com/diegobermudez03/playhoot/identity"
 	"github.com/diegobermudez03/playhoot/logging"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 	"github.com/diegobermudez03/playhoot/utils/ratelimit"
 )
 
@@ -99,7 +99,7 @@ func (h *Handler) RequestAssetUpload(ctx context.Context, by Caller, rawGameUUID
 		logging.LogFields(ctx, logging.Field("wiring_error", "draft still missing after it was ensured"))
 		return nil, refuse(http.StatusInternalServerError, "requesting an upload URL failed")
 	}
-	var declared *sessionpkg.DraftAsset
+	var declared *versions.DraftAsset
 	for i, asset := range read.Snapshot.Assets {
 		if asset.Key == key && asset.Type != "" {
 			declared = &read.Snapshot.Assets[i]
@@ -119,7 +119,7 @@ func (h *Handler) RequestAssetUpload(ctx context.Context, by Caller, rawGameUUID
 	url := h.links.PublicBaseURL + "/v1/asset-uploads/" + grant.Token
 	return &AssetUploadURLResponse{
 		URL: url, Method: http.MethodPut, Key: key, Type: declared.Type,
-		MaxBytes: sessionpkg.MaxDraftAssetBytesOf(declared.Type), ExpiresAt: grant.ExpiresAt,
+		MaxBytes: versions.MaxDraftAssetBytesOf(declared.Type), ExpiresAt: grant.ExpiresAt,
 		How: "Send the file's bytes as the body of one PUT to upload_url (for example: curl -T <file> " + url + "). It works once, until expires_at; the answer is the asset upload's. Never send the file through this conversation.",
 	}, nil
 }
@@ -182,7 +182,7 @@ func (h *Handler) handleGrantUpload(w http.ResponseWriter, r *http.Request) {
 	if err := http.NewResponseController(w).SetReadDeadline(time.Now().Add(assetUploadReadTime)); err != nil {
 		logging.LogError(ctx, err)
 	}
-	body := http.MaxBytesReader(w, r.Body, sessionpkg.MaxDraftAssetBytes+1)
+	body := http.MaxBytesReader(w, r.Body, versions.MaxDraftAssetBytes+1)
 	// The grant is the request's identity: retries of a released URL replay
 	// the same attempt.
 	response, refusal := h.UploadAsset(ctx, Caller{UserUUID: userUUID, Origin: originOf(ctx)}, gameUUID, r.PathValue("key"), "upload-"+grantUUID, body)

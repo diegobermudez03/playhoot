@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"io"
 	"strings"
@@ -170,7 +171,7 @@ type gameCreator interface {
 
 // draftEditor is game authoring's changes to a game's version being built.
 type draftEditor interface {
-	ApplyDraftChanges(ctx context.Context, userUUID string, gameUUID string, change sessionpkg.DraftChange) (gameauthoring.DraftEdit, error)
+	ApplyDraftChanges(ctx context.Context, userUUID string, gameUUID string, change versions.DraftChange) (gameauthoring.DraftEdit, error)
 	RestoreDraftRevision(ctx context.Context, userUUID string, gameUUID string, revision int64, baseRevision int64, idempotencyKey string, origin string) (gameauthoring.DraftEdit, error)
 	UseTemplate(ctx context.Context, userUUID string, gameUUID string, templateGameUUID string, baseRevision int64, idempotencyKey string, origin string) (gameauthoring.DraftEdit, error)
 	UploadDraftAsset(ctx context.Context, userUUID string, gameUUID string, key string, content io.Reader, idempotencyKey string, origin string) (gameauthoring.DraftAssetEdit, error)

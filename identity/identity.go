@@ -50,6 +50,11 @@ const (
 	// game is Game Management's decision.
 	OperationEditGame Operation = "EDIT_GAME"
 
+	// OperationManageGameVersions is finishing the version of one's own game
+	// being built, reading its version history and choosing which version
+	// new Sessions use. It requires a real account.
+	OperationManageGameVersions Operation = "MANAGE_GAME_VERSIONS"
+
 	// OperationConnectAI is approving an AI application's access to the
 	// caller's games and managing the AI connections they approved. It
 	// requires a real account.

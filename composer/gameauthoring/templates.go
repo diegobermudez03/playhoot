@@ -1,6 +1,7 @@
 package gameauthoring
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"fmt"
@@ -9,7 +10,6 @@ import (
 	"github.com/diegobermudez03/playhoot/game"
 	"github.com/diegobermudez03/playhoot/logging"
 	"github.com/diegobermudez03/playhoot/monitoring"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 // templateFinder is Game Management's decision of whether a game may be
@@ -67,7 +67,7 @@ type TemplateRead struct {
 	Found          bool
 	Template       game.Template
 	Revision       int64
-	Files          []sessionpkg.DraftFile
+	Files          []versions.DraftFile
 	Brief          *string
 	Manifest       []byte
 	ConfigDeclared []byte
@@ -82,21 +82,21 @@ func (m *Manager) InspectTemplate(ctx context.Context, templateGameUUID string) 
 	if err != nil || !found {
 		return TemplateRead{}, err
 	}
-	read := TemplateRead{Found: true, Template: template, Revision: snapshot.Revision, Files: make([]sessionpkg.DraftFile, len(snapshot.Files))}
+	read := TemplateRead{Found: true, Template: template, Revision: snapshot.Revision, Files: make([]versions.DraftFile, len(snapshot.Files))}
 	for i, file := range snapshot.Files {
 		switch {
-		case file.Path == sessionpkg.BriefPath:
+		case file.Path == versions.BriefPath:
 			read.Brief = file.Content
-		case file.Path == sessionpkg.ConfigPath:
+		case file.Path == versions.ConfigPath:
 			read.ConfigValues = file.Content
-		case file.Path == sessionpkg.ProjectPath && file.Content != nil:
-			read.ConfigDeclared = sessionpkg.DeclaredConfig(*file.Content)
+		case file.Path == versions.ProjectPath && file.Content != nil:
+			read.ConfigDeclared = versions.DeclaredConfig(*file.Content)
 		}
 		file.Content = nil
 		read.Files[i] = file
 	}
 	build, err := m.drafts.ReadBuild(ctx, template.VersionUUID, snapshot.Revision, 0)
-	if err != nil && !errors.Is(err, sessionpkg.ErrDraftBuildNotFound) {
+	if err != nil && !errors.Is(err, versions.ErrDraftBuildNotFound) {
 		return TemplateRead{}, fmt.Errorf("reading the template's build: %s", err)
 	}
 	read.Manifest = build.Manifest
@@ -108,7 +108,7 @@ func (m *Manager) InspectTemplate(ctx context.Context, templateGameUUID string) 
 type TemplateFiles struct {
 	Found    bool
 	Revision int64
-	Files    []sessionpkg.DraftFile
+	Files    []versions.DraftFile
 	Missing  []string
 }
 
@@ -120,7 +120,7 @@ func (m *Manager) ReadTemplateFiles(ctx context.Context, templateGameUUID string
 	if err != nil || !found {
 		return TemplateFiles{}, err
 	}
-	byPath := make(map[string]sessionpkg.DraftFile, len(snapshot.Files))
+	byPath := make(map[string]versions.DraftFile, len(snapshot.Files))
 	for _, file := range snapshot.Files {
 		byPath[file.Path] = file
 	}
@@ -139,22 +139,22 @@ func (m *Manager) ReadTemplateFiles(ctx context.Context, templateGameUUID string
 // templateSnapshot is templateGameUUID as a template and its published
 // revision with contents, found only when Game Management lets anyone start
 // from it.
-func (m *Manager) templateSnapshot(ctx context.Context, templateGameUUID string) (game.Template, sessionpkg.DraftSnapshot, bool, error) {
+func (m *Manager) templateSnapshot(ctx context.Context, templateGameUUID string) (game.Template, versions.DraftSnapshot, bool, error) {
 	template, err := m.templates.FindTemplate(ctx, templateGameUUID)
 	if err != nil {
-		return game.Template{}, sessionpkg.DraftSnapshot{}, false, fmt.Errorf("finding the template: %s", err)
+		return game.Template{}, versions.DraftSnapshot{}, false, fmt.Errorf("finding the template: %s", err)
 	}
 	logging.LogFields(ctx, logging.Field("template_outcome", string(template.Outcome)))
 	if template.Outcome != game.TemplateFound {
-		return game.Template{}, sessionpkg.DraftSnapshot{}, false, nil
+		return game.Template{}, versions.DraftSnapshot{}, false, nil
 	}
 	snapshot, err := m.drafts.ReadDraft(ctx, template.VersionUUID, 0, true)
-	if errors.Is(err, sessionpkg.ErrDraftNotFound) {
+	if errors.Is(err, versions.ErrDraftNotFound) {
 		monitoring.Alert(ctx, "game management names a template version play does not have")
-		return game.Template{}, sessionpkg.DraftSnapshot{}, false, nil
+		return game.Template{}, versions.DraftSnapshot{}, false, nil
 	}
 	if err != nil {
-		return game.Template{}, sessionpkg.DraftSnapshot{}, false, fmt.Errorf("reading the template's version: %s", err)
+		return game.Template{}, versions.DraftSnapshot{}, false, fmt.Errorf("reading the template's version: %s", err)
 	}
 	return template, snapshot, true, nil
 }

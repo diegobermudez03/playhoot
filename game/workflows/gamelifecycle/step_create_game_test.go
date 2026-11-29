@@ -45,7 +45,7 @@ func TestCreateGameInTx(t *testing.T) {
 	now := time.Date(2026, 11, 1, 12, 0, 0, 123456789, time.UTC)
 	nowInDB := now.Truncate(time.Microsecond)
 	gameIDRef := func() *uint { id := gameID; return &id }
-	newGame := internalrepo.NewGame{UUID: gameUUID, OwnerUUID: ownerUUID, Name: "Memoria", Visibility: "private", CreatedAt: nowInDB}
+	newGame := internalrepo.NewGame{UUID: gameUUID, OwnerUUID: ownerUUID, Name: "Memoria", CreatedAt: nowInDB}
 	created := game.CreatedGame{GameUUID: gameUUID, EditionVersionUUID: editionUUID, CreatedAt: nowInDB}
 
 	tests := map[string]func(t *testing.T, deps dependencies) test{

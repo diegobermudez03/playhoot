@@ -1,6 +1,7 @@
 package keepsimulationresults
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,7 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 func TestKeepSimulationResult(t *testing.T) {
@@ -42,8 +42,8 @@ func TestKeepSimulationResult(t *testing.T) {
 
 		err := service.KeepSimulationResult(ctx, versionUUID, resultUUID, result, expires)
 
-		require.ErrorIs(t, err, sessionpkg.ErrDraftNotFound)
-		require.ErrorIs(t, service.KeepSimulationResult(ctx, "nope", resultUUID, result, expires), sessionpkg.ErrDraftNotFound)
+		require.ErrorIs(t, err, versions.ErrDraftNotFound)
+		require.ErrorIs(t, service.KeepSimulationResult(ctx, "nope", resultUUID, result, expires), versions.ErrDraftNotFound)
 	})
 
 	t.Run("a_failure_keeps_nothing", func(t *testing.T) {

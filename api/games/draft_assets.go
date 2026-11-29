@@ -1,6 +1,7 @@
 package games
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,7 +12,6 @@ import (
 	"github.com/diegobermudez03/playhoot/api/internal/httpx"
 	"github.com/diegobermudez03/playhoot/logging"
 	"github.com/diegobermudez03/playhoot/orchestrator/gameauthoring"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 // maxAssetRequestBodyBytes bounds a removal's body: only its idempotency key.
@@ -73,7 +73,7 @@ func (h *Handler) handleUploadAsset(w http.ResponseWriter, r *http.Request) {
 	}
 	// One byte past the largest asset lets Play tell a file that is too
 	// large from one exactly at the limit.
-	body := http.MaxBytesReader(w, r.Body, sessionpkg.MaxDraftAssetBytes+1)
+	body := http.MaxBytesReader(w, r.Body, versions.MaxDraftAssetBytes+1)
 	response, refusal := h.UploadAsset(ctx, Caller{UserUUID: userUUID, Origin: originOf(ctx)}, gameUUID, r.PathValue("key"), r.Header.Get("Idempotency-Key"), body)
 	writeAssetEdit(w, response, refusal)
 }
@@ -91,7 +91,7 @@ func (h *Handler) UploadAsset(ctx context.Context, by Caller, rawGameUUID string
 		return AssetEditResponse{}, refusal
 	}
 	edit, err := h.editor.UploadDraftAsset(ctx, by.UserUUID, gameUUID, key, content, idempotencyKey, by.Origin)
-	if errors.Is(err, sessionpkg.ErrUploadsBusy) {
+	if errors.Is(err, versions.ErrUploadsBusy) {
 		logging.LogError(ctx, err)
 		refusal := refuseCoded(http.StatusServiceUnavailable, codeUploadsBusy, "too many uploads in progress; try again in a few seconds")
 		refusal.RetryAfter = "5"
@@ -149,7 +149,7 @@ func writeAssetEdit(w http.ResponseWriter, response AssetEditResponse, refusal *
 func assetEditAnswer(ctx context.Context, edit gameauthoring.DraftAssetEdit, err error, what string) (AssetEditResponse, *Refusal) {
 	if err != nil {
 		logging.LogError(ctx, err)
-		if errors.Is(err, sessionpkg.ErrIdempotencyConflict) {
+		if errors.Is(err, versions.ErrIdempotencyConflict) {
 			return AssetEditResponse{}, refuseCoded(http.StatusConflict, codeIdempotencyConflict, "idempotency key reused with a conflicting request")
 		}
 		return AssetEditResponse{}, refuse(http.StatusInternalServerError, what+" failed")
@@ -160,26 +160,26 @@ func assetEditAnswer(ctx context.Context, edit gameauthoring.DraftAssetEdit, err
 	result := edit.Result
 	logging.LogFields(ctx, logging.Field("asset_outcome", string(result.Outcome)), logging.Field("replayed", result.Replayed))
 	switch result.Outcome {
-	case sessionpkg.DraftAssetAttached, sessionpkg.DraftAssetRemoved, sessionpkg.DraftAssetUnchanged:
+	case versions.DraftAssetAttached, versions.DraftAssetRemoved, versions.DraftAssetUnchanged:
 		response := AssetEditResponse{Outcome: string(result.Outcome), Revision: result.Revision, Build: buildStatus(result.Build), Changes: changesBody(result.Changes)}
 		if result.Asset != nil {
 			asset := assetBody(*result.Asset)
 			response.Asset = &asset
 		}
 		return response, nil
-	case sessionpkg.DraftAssetInvalid:
+	case versions.DraftAssetInvalid:
 		return AssetEditResponse{}, &Refusal{Status: http.StatusUnprocessableEntity, Body: invalidChangeResponse{
 			ErrorResponse: httpx.ErrorResponse{Code: codeInvalidAsset, Message: "the asset was not attached; see diagnostics"},
 			Diagnostics:   diagnostics(result.Diagnostics),
 		}}
-	case sessionpkg.DraftAssetTooLarge:
+	case versions.DraftAssetTooLarge:
 		return AssetEditResponse{}, &Refusal{Status: http.StatusRequestEntityTooLarge, Body: invalidChangeResponse{
 			ErrorResponse: httpx.ErrorResponse{Code: codeAssetTooLarge, Message: "the file is larger than this asset allows; nothing was stored"},
 			Diagnostics:   diagnostics(result.Diagnostics),
 		}}
-	case sessionpkg.DraftAssetNotDeclared:
+	case versions.DraftAssetNotDeclared:
 		return AssetEditResponse{}, refuseCoded(http.StatusNotFound, codeAssetNotDeclared, "game.project.json declares no such asset of this type; declare it first")
-	case sessionpkg.DraftAssetNotEditable:
+	case versions.DraftAssetNotEditable:
 		return AssetEditResponse{}, refuseCoded(http.StatusConflict, codeNotEditable, "the version can no longer be changed")
 	default:
 		logging.LogFields(ctx, logging.Field("unknown_asset_outcome", string(result.Outcome)))
@@ -188,7 +188,7 @@ func assetEditAnswer(ctx context.Context, edit gameauthoring.DraftAssetEdit, err
 }
 
 // assetBody is one asset in its response form.
-func assetBody(asset sessionpkg.DraftAsset) assetResponse {
+func assetBody(asset versions.DraftAsset) assetResponse {
 	body := assetResponse{
 		Key: asset.Key, Type: asset.Type, Description: asset.Description, Optional: asset.Optional,
 		Status: string(asset.Status), SHA256: asset.SHA256, Size: asset.Size, MIMEType: asset.MIMEType,

@@ -83,7 +83,7 @@ PH.flow({
   sources: ['B: create game', 'P19§1', 'P27', 'P35§5', 'P05§3', 'P12§14']
 });
 PH.flow({
-  id: 'finalize-version', status: 'planned', coordinator: 'orchestrator', effect: 'write',
+  id: 'finalize-version', status: 'implemented', coordinator: 'orchestrator', effect: 'write',
   name: 'Finalize version',
   summary: 'The creator explicitly declares the version finished: the ready checks pass and the version freezes, assets included (P04§1-2). By default it becomes the version new Sessions use. H7 adds creation\'s validation results to the ready checks (P09§2-3).',
   steps: [
@@ -92,7 +92,7 @@ PH.flow({
     { n: 3, domain: 'game', operation: 'game.game-lifecycle', when: 'the draft is ready (BeginPublication claims the release)', onFailure: 'Stop with name_required or a pending-release conflict.' },
     { n: 4, domain: 'play.versions', operation: 'play.versions.freeze-version', when: 'always: the version freezes with its assets (P04§2)', onFailure: 'Abandon the release in Game (AbandonPublication).' },
     { n: 5, domain: 'game', operation: 'game.game-lifecycle', when: 'the version froze (CompletePublication closes the edition)', onFailure: 'n/a.' },
-    { n: 6, domain: 'game', operation: 'game.choose-version', when: 'the creator did not untick "use for new sessions" (the default choice is recorded as the platform\'s)', onFailure: 'Retry; the finished version exists either way and can be chosen later.' }
+    { n: 6, domain: 'game', operation: 'game.choose-version', when: 'the creator did not untick "use for new sessions" (the default choice is recorded as the platform\'s, with no user)', onFailure: 'Retry; the finished version exists either way and can be chosen later. A game that stopped being the caller\'s leaves the version finished and unchosen.' }
   ],
   persistence: 'none',
   idempotency: 'A pending release is resumed on retry instead of starting another; freezing twice is already_frozen.',
@@ -100,13 +100,13 @@ PH.flow({
   sources: ['P04§1-2', 'P09§2-3']
 });
 PH.flow({
-  id: 'switch-current-version', status: 'planned', coordinator: 'orchestrator', effect: 'write',
+  id: 'switch-current-version', status: 'implemented', coordinator: 'orchestrator', effect: 'write',
   name: 'Change version for new sessions',
   summary: 'Keeps working on the next version while the current one stays playable, makes the game unavailable, or returns to a previous version (P04§5). Existing Sessions and replays never move.',
   steps: [
     { n: 1, domain: 'game', operation: 'game.check-ownership', when: 'always', onFailure: 'Stop: only the owner chooses.' },
     { n: 2, domain: 'play.versions', operation: 'play.versions.read-version-facts', when: 'a version is being chosen (not when clearing): verifies it is EXECUTABLE and belongs to this game', onFailure: 'Stop with version_not_ready or not_found.' },
-    { n: 3, domain: 'game', operation: 'game.choose-version', when: 'always: records the choice and recomputes the offering — a chosen version with a retained approval is offered publicly again without a new review (P04§5)', onFailure: 'Propagate; nothing was half-written.' }
+    { n: 3, domain: 'game', operation: 'game.choose-version', when: 'always: records the choice, with the owner as the one who asked. Recomputing the offering — a chosen version with a retained approval is offered publicly again without a new review (P04§5) — arrives with T-402', onFailure: 'Propagate; nothing was half-written.' }
   ],
   persistence: 'none',
   idempotency: 'Choosing the already-chosen version appends nothing.',
@@ -226,13 +226,13 @@ PH.flow({
   sources: ['B: my games', 'P27']
 });
 PH.flow({
-  id: 'list-game-versions', status: 'planned', coordinator: 'composer', effect: 'read',
+  id: 'list-game-versions', status: 'implemented', coordinator: 'composer', effect: 'read',
   name: 'Game versions',
   summary: 'The owner\'s version history: each version\'s condition (in editing, ready, chosen, approved, offered), so returning to a previous one is an informed choice (P04§5).',
   steps: [
     { n: 1, domain: 'game', operation: 'game.check-ownership', when: 'always', onFailure: 'Stop: only the owner sees the history.' },
     { n: 2, domain: 'play.versions', operation: 'play.versions.list-versions', when: 'always', onFailure: 'Propagate.' },
-    { n: 3, domain: 'game', operation: 'game.game-card', when: 'always: the chosen version and each version\'s publication state join the list (ReadCard)', onFailure: 'Propagate.' }
+    { n: 3, domain: 'game', operation: 'game.check-ownership', when: 'the same first step answers it: the chosen version comes with the ownership check, so no second read of game is needed. Each version\'s publication state joins the list with T-402', onFailure: 'n/a.' }
   ],
   persistence: 'none',
   idempotency: 'Read only.',

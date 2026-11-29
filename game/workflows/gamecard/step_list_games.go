@@ -35,7 +35,7 @@ func (m *Manager) ListGames(ctx context.Context, ownerUUID string) ([]game.GameS
 	for i, owned := range found {
 		games[i] = game.GameSummary{
 			GameUUID: owned.UUID, Name: owned.Name, Published: owned.PublishedAt != nil,
-			Visibility: game.VisibilityType(owned.Visibility), Editing: owned.Editing, Publishing: owned.Publishing,
+			Editing: owned.Editing, Publishing: owned.Publishing,
 			UpdatedAt: owned.UpdatedAt.UTC(),
 		}
 	}

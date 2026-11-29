@@ -19,6 +19,7 @@ var required = map[identity.Operation]identity.Level{
 	identity.OperationSetOwnDisplayName:          identity.LevelGuest,
 	identity.OperationCreateGame:                 identity.LevelAccount,
 	identity.OperationEditGame:                   identity.LevelAccount,
+	identity.OperationManageGameVersions:         identity.LevelAccount,
 	identity.OperationConnectAI:                  identity.LevelAccount,
 	identity.OperationManageQueues:               identity.LevelAdmin,
 	identity.OperationUseSecondFactor:            identity.LevelAccount,

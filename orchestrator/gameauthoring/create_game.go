@@ -1,6 +1,7 @@
 package gameauthoring
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"fmt"
@@ -9,7 +10,6 @@ import (
 	"github.com/diegobermudez03/playhoot/compliance"
 	"github.com/diegobermudez03/playhoot/game"
 	"github.com/diegobermudez03/playhoot/logging"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 //go:generate mockgen -package=gameauthoring -destination=create_game_mock_test.go . gameCreator,editableVersionFinder,draftWriter
@@ -23,12 +23,12 @@ type gameCreator interface {
 // draftWriter is Play's version being built: its creation, under the uuid
 // Game Management chose for the edition, and its changes.
 type draftWriter interface {
-	CreateDraftVersion(ctx context.Context, gameUUID string, versionUUID string, start sessionpkg.DraftStart) (sessionpkg.DraftVersion, error)
-	ApplyChanges(ctx context.Context, versionUUID string, change sessionpkg.DraftChange) (sessionpkg.DraftChangeResult, error)
-	RestoreRevision(ctx context.Context, versionUUID string, revision int64, baseRevision int64, idempotencyKey string, origin string) (sessionpkg.DraftChangeResult, error)
-	ApplyTemplate(ctx context.Context, versionUUID string, template sessionpkg.DraftTemplate, baseRevision int64, idempotencyKey string, origin string) (sessionpkg.DraftChangeResult, error)
-	UploadAsset(ctx context.Context, versionUUID string, key string, content io.Reader, idempotencyKey string, origin string) (sessionpkg.DraftAssetResult, error)
-	RemoveAsset(ctx context.Context, versionUUID string, key string, idempotencyKey string, origin string) (sessionpkg.DraftAssetResult, error)
+	CreateDraftVersion(ctx context.Context, gameUUID string, versionUUID string, start versions.DraftStart) (versions.DraftVersion, error)
+	ApplyChanges(ctx context.Context, versionUUID string, change versions.DraftChange) (versions.DraftChangeResult, error)
+	RestoreRevision(ctx context.Context, versionUUID string, revision int64, baseRevision int64, idempotencyKey string, origin string) (versions.DraftChangeResult, error)
+	ApplyTemplate(ctx context.Context, versionUUID string, template versions.DraftTemplate, baseRevision int64, idempotencyKey string, origin string) (versions.DraftChangeResult, error)
+	UploadAsset(ctx context.Context, versionUUID string, key string, content io.Reader, idempotencyKey string, origin string) (versions.DraftAssetResult, error)
+	RemoveAsset(ctx context.Context, versionUUID string, key string, idempotencyKey string, origin string) (versions.DraftAssetResult, error)
 }
 
 // CreatedGame is a new game with its version being built, at its first
@@ -51,14 +51,14 @@ func (m *Manager) CreateGame(ctx context.Context, userUUID string, name string, 
 	}
 
 	var template *game.TemplateSource
-	start := sessionpkg.DraftStart{}
+	start := versions.DraftStart{}
 	if templateGameUUID != "" {
 		source, err := m.template(ctx, templateGameUUID)
 		if err != nil {
 			return CreatedGame{}, err
 		}
 		template = &source
-		start = sessionpkg.DraftStart{FromVersionUUID: source.VersionUUID, TemplateGameUUID: source.GameUUID}
+		start = versions.DraftStart{FromVersionUUID: source.VersionUUID, TemplateGameUUID: source.GameUUID}
 	}
 	created, err := m.games.CreateGame(ctx, userUUID, name, idempotencyKey, template)
 	if err != nil {

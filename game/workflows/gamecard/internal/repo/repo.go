@@ -35,14 +35,13 @@ type CardGame struct {
 	OwnerUUID   string
 	Name        string
 	Description string
-	Visibility  string
 	PublishedAt *time.Time
 }
 
 // FindGame returns gameUUID's Game, locked until tx ends when lock is set,
 // or nil when there is no such Game or it was deleted.
 func (r *Repo) FindGame(ctx context.Context, tx *gorm.DB, gameUUID string, lock bool) (*CardGame, error) {
-	query := `SELECT id, uuid, owner_uuid, name, description, visibility, published_at FROM games WHERE uuid = ? AND deleted_at IS NULL`
+	query := `SELECT id, uuid, owner_uuid, name, description, published_at FROM games WHERE uuid = ? AND deleted_at IS NULL`
 	if lock {
 		query += ` FOR UPDATE`
 	}
@@ -306,7 +305,6 @@ func (r *Repo) CompleteImageRequest(ctx context.Context, tx *gorm.DB, requestID 
 type OwnedGame struct {
 	UUID        string
 	Name        string
-	Visibility  string
 	PublishedAt *time.Time
 	Editing     bool
 	Publishing  bool
@@ -318,7 +316,7 @@ type OwnedGame struct {
 func (r *Repo) ListOwnedGames(ctx context.Context, tx *gorm.DB, ownerUUID string, editingStatus string) ([]OwnedGame, error) {
 	var found []OwnedGame
 	if err := tx.WithContext(ctx).Raw(`
-		SELECT g.uuid, g.name, g.visibility, g.published_at, g.updated_at,
+		SELECT g.uuid, g.name, g.published_at, g.updated_at,
 			EXISTS (SELECT 1 FROM game_editions e WHERE e.game_id = g.id AND e.status = ?) AS editing,
 			EXISTS (SELECT 1 FROM game_releases r WHERE r.game_id = g.id AND r.completed_at IS NULL AND r.abandoned_at IS NULL) AS publishing
 		FROM games g

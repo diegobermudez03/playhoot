@@ -1,6 +1,7 @@
 package games
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"net/http"
 	"time"
@@ -13,7 +14,6 @@ import (
 	"github.com/diegobermudez03/playhoot/game"
 	"github.com/diegobermudez03/playhoot/identity"
 	"github.com/diegobermudez03/playhoot/logging"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 	"github.com/diegobermudez03/playhoot/utils/ratelimit"
 )
 
@@ -37,7 +37,7 @@ func originOf(ctx context.Context) string {
 	if origin, ok := ctx.Value(originContextKey{}).(string); ok {
 		return origin
 	}
-	return sessionpkg.DraftOriginWeb
+	return versions.DraftOriginWeb
 }
 
 // aiLinkAccess authorizes a request by the link token in its path: Identity
@@ -66,7 +66,7 @@ func (h *Handler) aiLinkAccess(next http.HandlerFunc) http.HandlerFunc {
 		}
 		logging.LogFields(ctx, logging.Field("ai_link", true))
 		ctx = auth.WithCaller(ctx, identity.User{UUID: resolved.UserUUID, Level: identity.LevelAccount})
-		ctx = context.WithValue(ctx, originContextKey{}, sessionpkg.DraftOriginAPI)
+		ctx = context.WithValue(ctx, originContextKey{}, versions.DraftOriginAPI)
 		r = r.WithContext(ctx)
 		r.SetPathValue("gameUUID", gameUUID.String())
 		next(w, r)

@@ -29,8 +29,9 @@ func TestCreateSessionInTx(t *testing.T) {
 
 	const (
 		userUUID  = "0f8fad5b-d9cb-469f-a165-70867728950e"
-		gameUUID  = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
-		otherGame = "16fd2706-8baf-433b-82eb-8c7fada847da"
+		gameUUID    = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+		otherGame   = "16fd2706-8baf-433b-82eb-8c7fada847da"
+		versionUUID = "2b1a4b64-1f0e-4e59-9a06-6a0d0f0e5c31"
 		key       = "key-1"
 		requestID = uint(11)
 		versionID = uint(21)
@@ -61,7 +62,7 @@ func TestCreateSessionInTx(t *testing.T) {
 				deps.repo.EXPECT().ClaimCreateSessionRequest(ctx, tx, userUUID, key, gameUUID).Return(requestID, nil, nil),
 				deps.repo.EXPECT().LockCreator(ctx, tx, userUUID).Return(nil),
 				deps.repo.EXPECT().CountActiveSessions(ctx, tx, userUUID, nowInDB).Return(0, nil),
-				deps.repo.EXPECT().FindCurrentGameVersion(ctx, tx, gameUUID).Return(executable, nil),
+				deps.repo.EXPECT().FindGameVersion(ctx, tx, gameUUID, versionUUID).Return(executable, nil),
 				deps.repo.EXPECT().CreateSession(ctx, tx, versionID, userUUID, "LOBBY", lobbyExpiresAt, expiresAt, nowInDB).Return(createdSession, nil),
 				deps.repo.EXPECT().CreateJoinCode(ctx, tx, sessionID, "ABC234", lobbyExpiresAt).Return(true, nil),
 				deps.repo.EXPECT().CompleteCreateSessionRequest(ctx, tx, requestID, "created", sessionIDRef()).Return(nil),
@@ -73,7 +74,7 @@ func TestCreateSessionInTx(t *testing.T) {
 				deps.repo.EXPECT().ClaimCreateSessionRequest(ctx, tx, userUUID, key, gameUUID).Return(requestID, nil, nil),
 				deps.repo.EXPECT().LockCreator(ctx, tx, userUUID).Return(nil),
 				deps.repo.EXPECT().CountActiveSessions(ctx, tx, userUUID, nowInDB).Return(0, nil),
-				deps.repo.EXPECT().FindCurrentGameVersion(ctx, tx, gameUUID).Return(executable, nil),
+				deps.repo.EXPECT().FindGameVersion(ctx, tx, gameUUID, versionUUID).Return(executable, nil),
 				deps.repo.EXPECT().CreateSession(ctx, tx, versionID, userUUID, "LOBBY", lobbyExpiresAt, expiresAt, nowInDB).Return(createdSession, nil),
 				deps.repo.EXPECT().CreateJoinCode(ctx, tx, sessionID, "TAKEN1", lobbyExpiresAt).Return(false, nil),
 				deps.repo.EXPECT().ReleaseExpiredJoinCode(ctx, tx, "TAKEN1", nowInDB).Return(false, nil),
@@ -87,7 +88,7 @@ func TestCreateSessionInTx(t *testing.T) {
 				deps.repo.EXPECT().ClaimCreateSessionRequest(ctx, tx, userUUID, key, gameUUID).Return(requestID, nil, nil),
 				deps.repo.EXPECT().LockCreator(ctx, tx, userUUID).Return(nil),
 				deps.repo.EXPECT().CountActiveSessions(ctx, tx, userUUID, nowInDB).Return(0, nil),
-				deps.repo.EXPECT().FindCurrentGameVersion(ctx, tx, gameUUID).Return(executable, nil),
+				deps.repo.EXPECT().FindGameVersion(ctx, tx, gameUUID, versionUUID).Return(executable, nil),
 				deps.repo.EXPECT().CreateSession(ctx, tx, versionID, userUUID, "LOBBY", lobbyExpiresAt, expiresAt, nowInDB).Return(createdSession, nil),
 				deps.repo.EXPECT().CreateJoinCode(ctx, tx, sessionID, "OLD333", lobbyExpiresAt).Return(false, nil),
 				deps.repo.EXPECT().ReleaseExpiredJoinCode(ctx, tx, "OLD333", nowInDB).Return(true, nil),
@@ -101,7 +102,7 @@ func TestCreateSessionInTx(t *testing.T) {
 				deps.repo.EXPECT().ClaimCreateSessionRequest(ctx, tx, userUUID, key, gameUUID).Return(requestID, nil, nil),
 				deps.repo.EXPECT().LockCreator(ctx, tx, userUUID).Return(nil),
 				deps.repo.EXPECT().CountActiveSessions(ctx, tx, userUUID, nowInDB).Return(0, nil),
-				deps.repo.EXPECT().FindCurrentGameVersion(ctx, tx, gameUUID).Return(executable, nil),
+				deps.repo.EXPECT().FindGameVersion(ctx, tx, gameUUID, versionUUID).Return(executable, nil),
 				deps.repo.EXPECT().CreateSession(ctx, tx, versionID, userUUID, "LOBBY", lobbyExpiresAt, expiresAt, nowInDB).Return(createdSession, nil),
 				deps.repo.EXPECT().CreateJoinCode(ctx, tx, sessionID, "RACE44", lobbyExpiresAt).Return(false, nil),
 				deps.repo.EXPECT().ReleaseExpiredJoinCode(ctx, tx, "RACE44", nowInDB).Return(true, nil),
@@ -115,7 +116,7 @@ func TestCreateSessionInTx(t *testing.T) {
 			deps.repo.EXPECT().ClaimCreateSessionRequest(ctx, tx, userUUID, key, gameUUID).Return(requestID, nil, nil)
 			deps.repo.EXPECT().LockCreator(ctx, tx, userUUID).Return(nil)
 			deps.repo.EXPECT().CountActiveSessions(ctx, tx, userUUID, nowInDB).Return(0, nil)
-			deps.repo.EXPECT().FindCurrentGameVersion(ctx, tx, gameUUID).Return(executable, nil)
+			deps.repo.EXPECT().FindGameVersion(ctx, tx, gameUUID, versionUUID).Return(executable, nil)
 			deps.repo.EXPECT().CreateSession(ctx, tx, versionID, userUUID, "LOBBY", lobbyExpiresAt, expiresAt, nowInDB).Return(createdSession, nil)
 			deps.repo.EXPECT().CreateJoinCode(ctx, tx, sessionID, "BUSY66", lobbyExpiresAt).Return(false, nil).Times(maxJoinCodeAttempts)
 			deps.repo.EXPECT().ReleaseExpiredJoinCode(ctx, tx, "BUSY66", nowInDB).Return(false, nil).Times(maxJoinCodeAttempts)
@@ -141,24 +142,25 @@ func TestCreateSessionInTx(t *testing.T) {
 			)
 			return test{expectErr: true}
 		},
-		"game_without_current_version_is_unavailable": func(t *testing.T, deps dependencies) test {
+		"a_game_with_no_such_version_is_unavailable": func(t *testing.T, deps dependencies) test {
 			gomock.InOrder(
 				deps.repo.EXPECT().ClaimCreateSessionRequest(ctx, tx, userUUID, key, gameUUID).Return(requestID, nil, nil),
 				deps.repo.EXPECT().LockCreator(ctx, tx, userUUID).Return(nil),
 				deps.repo.EXPECT().CountActiveSessions(ctx, tx, userUUID, nowInDB).Return(0, nil),
-				deps.repo.EXPECT().FindCurrentGameVersion(ctx, tx, gameUUID).Return(nil, nil),
+				deps.repo.EXPECT().FindGameVersion(ctx, tx, gameUUID, versionUUID).Return(nil, nil),
 				deps.repo.EXPECT().CompleteCreateSessionRequest(ctx, tx, requestID, "game_unavailable", nil).Return(nil),
 			)
 			return test{expectedAttempt: createSessionAttempt{result: sessionpkg.CreateSessionResult{Outcome: sessionpkg.CreateSessionGameUnavailable}}}
 		},
-		"current_version_not_executable_is_broken_data": func(t *testing.T, deps dependencies) test {
+		"a_version_still_being_edited_is_unavailable": func(t *testing.T, deps dependencies) test {
 			gomock.InOrder(
 				deps.repo.EXPECT().ClaimCreateSessionRequest(ctx, tx, userUUID, key, gameUUID).Return(requestID, nil, nil),
 				deps.repo.EXPECT().LockCreator(ctx, tx, userUUID).Return(nil),
 				deps.repo.EXPECT().CountActiveSessions(ctx, tx, userUUID, nowInDB).Return(0, nil),
-				deps.repo.EXPECT().FindCurrentGameVersion(ctx, tx, gameUUID).Return(&internalrepo.GameVersion{ID: versionID, Status: "DRAFT"}, nil),
+				deps.repo.EXPECT().FindGameVersion(ctx, tx, gameUUID, versionUUID).Return(&internalrepo.GameVersion{ID: versionID, Status: "DRAFT"}, nil),
+				deps.repo.EXPECT().CompleteCreateSessionRequest(ctx, tx, requestID, "game_unavailable", nil).Return(nil),
 			)
-			return test{expectErr: true}
+			return test{expectedAttempt: createSessionAttempt{result: sessionpkg.CreateSessionResult{Outcome: sessionpkg.CreateSessionGameUnavailable}}}
 		},
 		"replay_of_created_session": func(t *testing.T, deps dependencies) test {
 			gomock.InOrder(
@@ -220,12 +222,12 @@ func TestCreateSessionInTx(t *testing.T) {
 			deps.repo.EXPECT().ClaimCreateSessionRequest(ctx, tx, userUUID, key, gameUUID).Return(uint(0), nil, errors.New("db down"))
 			return test{expectErr: true}
 		},
-		"finding_current_version_fails": func(t *testing.T, deps dependencies) test {
+		"finding_the_version_fails": func(t *testing.T, deps dependencies) test {
 			gomock.InOrder(
 				deps.repo.EXPECT().ClaimCreateSessionRequest(ctx, tx, userUUID, key, gameUUID).Return(requestID, nil, nil),
 				deps.repo.EXPECT().LockCreator(ctx, tx, userUUID).Return(nil),
 				deps.repo.EXPECT().CountActiveSessions(ctx, tx, userUUID, nowInDB).Return(0, nil),
-				deps.repo.EXPECT().FindCurrentGameVersion(ctx, tx, gameUUID).Return(nil, errors.New("db down")),
+				deps.repo.EXPECT().FindGameVersion(ctx, tx, gameUUID, versionUUID).Return(nil, errors.New("db down")),
 			)
 			return test{expectErr: true}
 		},
@@ -234,7 +236,7 @@ func TestCreateSessionInTx(t *testing.T) {
 				deps.repo.EXPECT().ClaimCreateSessionRequest(ctx, tx, userUUID, key, gameUUID).Return(requestID, nil, nil),
 				deps.repo.EXPECT().LockCreator(ctx, tx, userUUID).Return(nil),
 				deps.repo.EXPECT().CountActiveSessions(ctx, tx, userUUID, nowInDB).Return(0, nil),
-				deps.repo.EXPECT().FindCurrentGameVersion(ctx, tx, gameUUID).Return(executable, nil),
+				deps.repo.EXPECT().FindGameVersion(ctx, tx, gameUUID, versionUUID).Return(executable, nil),
 				deps.repo.EXPECT().CreateSession(ctx, tx, versionID, userUUID, "LOBBY", lobbyExpiresAt, expiresAt, nowInDB).Return(internalrepo.CreatedSession{}, errors.New("db down")),
 			)
 			return test{expectErr: true}
@@ -244,7 +246,7 @@ func TestCreateSessionInTx(t *testing.T) {
 				deps.repo.EXPECT().ClaimCreateSessionRequest(ctx, tx, userUUID, key, gameUUID).Return(requestID, nil, nil),
 				deps.repo.EXPECT().LockCreator(ctx, tx, userUUID).Return(nil),
 				deps.repo.EXPECT().CountActiveSessions(ctx, tx, userUUID, nowInDB).Return(0, nil),
-				deps.repo.EXPECT().FindCurrentGameVersion(ctx, tx, gameUUID).Return(executable, nil),
+				deps.repo.EXPECT().FindGameVersion(ctx, tx, gameUUID, versionUUID).Return(executable, nil),
 				deps.repo.EXPECT().CreateSession(ctx, tx, versionID, userUUID, "LOBBY", lobbyExpiresAt, expiresAt, nowInDB).Return(createdSession, nil),
 				deps.repo.EXPECT().CreateJoinCode(ctx, tx, sessionID, "ABC234", lobbyExpiresAt).Return(false, errors.New("db down")),
 			)
@@ -255,7 +257,7 @@ func TestCreateSessionInTx(t *testing.T) {
 				deps.repo.EXPECT().ClaimCreateSessionRequest(ctx, tx, userUUID, key, gameUUID).Return(requestID, nil, nil),
 				deps.repo.EXPECT().LockCreator(ctx, tx, userUUID).Return(nil),
 				deps.repo.EXPECT().CountActiveSessions(ctx, tx, userUUID, nowInDB).Return(0, nil),
-				deps.repo.EXPECT().FindCurrentGameVersion(ctx, tx, gameUUID).Return(executable, nil),
+				deps.repo.EXPECT().FindGameVersion(ctx, tx, gameUUID, versionUUID).Return(executable, nil),
 				deps.repo.EXPECT().CreateSession(ctx, tx, versionID, userUUID, "LOBBY", lobbyExpiresAt, expiresAt, nowInDB).Return(createdSession, nil),
 				deps.repo.EXPECT().CreateJoinCode(ctx, tx, sessionID, "ABC234", lobbyExpiresAt).Return(true, nil),
 				deps.repo.EXPECT().CompleteCreateSessionRequest(ctx, tx, requestID, "created", sessionIDRef()).Return(errors.New("db down")),
@@ -286,7 +288,7 @@ func TestCreateSessionInTx(t *testing.T) {
 				maxActiveSessionsPerCreator: DefaultMaxActiveSessionsPerCreator,
 			}
 
-			attempt, err := manager.createSessionInTx(ctx, tx, userUUID, gameUUID, key)
+			attempt, err := manager.createSessionInTx(ctx, tx, userUUID, gameUUID, versionUUID, key)
 
 			if tc.expectErr {
 				require.Error(t, err)
@@ -305,21 +307,27 @@ func TestCreateSession(t *testing.T) {
 	type test struct {
 		userUUID       string
 		gameUUID       string
+		versionUUID    string
 		idempotencyKey string
 	}
+
+	const goodVersion = "2b1a4b64-1f0e-4e59-9a06-6a0d0f0e5c31"
 
 	// Only input validation is exercised here: everything past it runs in a
 	// database transaction, covered by createSessionInTx's tests and the
 	// repository tests.
 	tests := map[string]func(t *testing.T) test{
 		"user_uuid_is_not_a_uuid": func(t *testing.T) test {
-			return test{userUUID: "nope", gameUUID: "7c9e6679-7425-40de-944b-e07fc1f90ae7", idempotencyKey: "key-1"}
+			return test{userUUID: "nope", gameUUID: "7c9e6679-7425-40de-944b-e07fc1f90ae7", versionUUID: goodVersion, idempotencyKey: "key-1"}
 		},
 		"game_uuid_is_not_a_uuid": func(t *testing.T) test {
-			return test{userUUID: "0f8fad5b-d9cb-469f-a165-70867728950e", gameUUID: "nope", idempotencyKey: "key-1"}
+			return test{userUUID: "0f8fad5b-d9cb-469f-a165-70867728950e", gameUUID: "nope", versionUUID: goodVersion, idempotencyKey: "key-1"}
+		},
+		"version_uuid_is_not_a_uuid": func(t *testing.T) test {
+			return test{userUUID: "0f8fad5b-d9cb-469f-a165-70867728950e", gameUUID: "7c9e6679-7425-40de-944b-e07fc1f90ae7", versionUUID: "nope", idempotencyKey: "key-1"}
 		},
 		"idempotency_key_missing": func(t *testing.T) test {
-			return test{userUUID: "0f8fad5b-d9cb-469f-a165-70867728950e", gameUUID: "7c9e6679-7425-40de-944b-e07fc1f90ae7"}
+			return test{userUUID: "0f8fad5b-d9cb-469f-a165-70867728950e", gameUUID: "7c9e6679-7425-40de-944b-e07fc1f90ae7", versionUUID: goodVersion}
 		},
 	}
 
@@ -327,7 +335,7 @@ func TestCreateSession(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			tc := setup(t)
 
-			result, err := (&Manager{}).CreateSession(context.Background(), tc.userUUID, tc.gameUUID, tc.idempotencyKey)
+			result, err := (&Manager{}).CreateSession(context.Background(), tc.userUUID, tc.gameUUID, tc.versionUUID, tc.idempotencyKey)
 
 			require.Error(t, err)
 			require.Equal(t, sessionpkg.CreateSessionResult{}, result)

@@ -1,6 +1,7 @@
 package liveconnection
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"sync"
@@ -26,7 +27,7 @@ type recoverySetup struct {
 	running     sessionpkg.RunningSession
 	spec        sandbox.ContextSpec
 	snapshot    sandbox.Snapshot
-	access      sessionpkg.FrontendAccess
+	access      versions.FrontendAccess
 }
 
 func newRecoverySetup(t *testing.T) recoverySetup {
@@ -50,7 +51,7 @@ func newRecoverySetup(t *testing.T) recoverySetup {
 		},
 		spec:     sandbox.ContextSpec{GameVersionUUID: boundaryGameVersion, Script: boundaryScript},
 		snapshot: sandbox.Snapshot{State: []byte(`{"round":3}`), PRNGState: []byte{7, 0, 0, 0}, ContextRevision: 6, SessionTimeMs: 4200},
-		access:   sessionpkg.FrontendAccess{URL: "https://storage.example/frontend", SHA256: "9f86d081", ExpiresAt: now.Add(15 * time.Minute)},
+		access:   versions.FrontendAccess{URL: "https://storage.example/frontend", SHA256: "9f86d081", ExpiresAt: now.Add(15 * time.Minute)},
 	}
 }
 
@@ -276,8 +277,8 @@ func TestConcurrentReconnectionsRecoverOnce(t *testing.T) {
 	// Session, one arriving after skips it as a participant's; only one
 	// recovers it.
 	players.EXPECT().EligibleToJoinAsPlayer(anyCtx, setup.sessionUUID).Return(sessionpkg.PlayerJoinSessionStarted, nil).MinTimes(1).MaxTimes(2)
-	manifests.EXPECT().LoadRuntimeManifest(anyCtx, setup.sessionUUID).Return(sessionpkg.RuntimeManifest{MinPlayers: 1, MaxPlayers: 4,
-		InputRequirements: sessionpkg.RuntimeInputRequirements{Devices: "both", UsesPointerPress: true}}, nil)
+	manifests.EXPECT().LoadRuntimeManifest(anyCtx, setup.sessionUUID).Return(versions.RuntimeManifest{MinPlayers: 1, MaxPlayers: 4,
+		InputRequirements: versions.RuntimeInputRequirements{Devices: "both", UsesPointerPress: true}}, nil)
 	gomock.InOrder(mocks.recovers(setup)...)
 	// Each participant attaching to the recovered game is told access signed for them.
 	mocks.frontends.EXPECT().FrontendAccess(anyCtx, boundarySessionUUID).Return(freshAccess, nil).MinTimes(1).MaxTimes(2)
@@ -322,7 +323,7 @@ func TestAdminReconnectionRecovers(t *testing.T) {
 	anyCtx := gomock.Any()
 	gomock.InOrder(append([]any{
 		admins.EXPECT().EligibleToJoinAsAdmin(anyCtx, setup.sessionUUID, "creator").Return(sessionpkg.AdminJoinEligibleRunning, nil),
-		manifests.EXPECT().LoadRuntimeManifest(anyCtx, setup.sessionUUID).Return(sessionpkg.RuntimeManifest{MinPlayers: 1, MaxPlayers: 4}, nil),
+		manifests.EXPECT().LoadRuntimeManifest(anyCtx, setup.sessionUUID).Return(versions.RuntimeManifest{MinPlayers: 1, MaxPlayers: 4}, nil),
 	}, mocks.recovers(setup)...)...)
 	mocks.frontends.EXPECT().FrontendAccess(anyCtx, boundarySessionUUID).Return(freshAccess, nil)
 	resolver := New(0, admins, nil, manifests, mocks.limits, mocks.starts, mocks.ends, nil, heartbeatsRecorded(t, setup.sessionUUID), mocks.frontends, mocks.sandbox, mocks.replay, ownersReleasing(t, setup.sessionUUID, 1), nil, nil)
@@ -342,4 +343,4 @@ func TestAdminReconnectionRecovers(t *testing.T) {
 }
 
 // freshAccess is frontend access signed after the game started, for a joining connection.
-var freshAccess = sessionpkg.FrontendAccess{URL: "https://storage.example/frontend?sig=fresh", SHA256: "9f86d081", ExpiresAt: time.Date(2026, 10, 18, 13, 0, 0, 0, time.UTC)}
+var freshAccess = versions.FrontendAccess{URL: "https://storage.example/frontend?sig=fresh", SHA256: "9f86d081", ExpiresAt: time.Date(2026, 10, 18, 13, 0, 0, 0, time.UTC)}

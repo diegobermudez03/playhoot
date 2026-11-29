@@ -21,7 +21,6 @@ type persistedGame struct {
 	ID          uint
 	OwnerUUID   string
 	Name        string
-	Visibility  string
 	PublishedAt *time.Time
 }
 
@@ -39,7 +38,7 @@ func TestCreateGameIntegration(t *testing.T) {
 	readGame := func(t *testing.T, gameUUID string) persistedGame {
 		t.Helper()
 		var row persistedGame
-		require.NoError(t, db.Raw(`SELECT id, owner_uuid, name, visibility, published_at FROM games WHERE uuid = ?`, gameUUID).Scan(&row).Error)
+		require.NoError(t, db.Raw(`SELECT id, owner_uuid, name, published_at FROM games WHERE uuid = ?`, gameUUID).Scan(&row).Error)
 		return row
 	}
 	readEditions := func(t *testing.T, gameID uint) []persistedEdition {
@@ -68,7 +67,6 @@ func TestCreateGameIntegration(t *testing.T) {
 		persisted := readGame(t, created.GameUUID)
 		require.Equal(t, owner, persisted.OwnerUUID)
 		require.Equal(t, "Memoria", persisted.Name)
-		require.Equal(t, string(game.Private), persisted.Visibility)
 		require.Nil(t, persisted.PublishedAt)
 		editions := readEditions(t, persisted.ID)
 		require.Equal(t, []persistedEdition{{ID: editions[0].ID, UUID: created.EditionVersionUUID, Status: "EDITING"}}, editions)

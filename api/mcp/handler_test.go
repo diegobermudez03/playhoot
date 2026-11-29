@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"encoding/base64"
 	"github.com/diegobermudez03/playhoot/api/geolocation"
@@ -21,7 +22,6 @@ import (
 	"github.com/diegobermudez03/playhoot/api/internal/httpx"
 	"github.com/diegobermudez03/playhoot/discovery"
 	"github.com/diegobermudez03/playhoot/identity"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 const user = "6d0796d4-36b8-4817-b1cb-6522ce6b18ae"
@@ -277,7 +277,7 @@ func TestToolsCallTheirGamesOperations(t *testing.T) {
 	require.JSONEq(t, `{"outcome":"applied","revision":2}`, result.Content[0].(*sdk.TextContent).Text)
 	require.Len(t, fake.changes, 1)
 	require.Equal(t, "g1", fake.gameIDs[0])
-	require.Equal(t, games.Caller{UserUUID: user, Origin: sessionpkg.DraftOriginMCP}, fake.callers[0], "the call acts for the token's user, from MCP")
+	require.Equal(t, games.Caller{UserUUID: user, Origin: versions.DraftOriginMCP}, fake.callers[0], "the call acts for the token's user, from MCP")
 	change := fake.changes[0]
 	require.Equal(t, "playhoot.project-change.v1", change.Format)
 	require.Equal(t, "k1", change.IdempotencyKey)
@@ -404,7 +404,7 @@ func TestUploadDecodesBase64AndRefusesOversizedContentUnread(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, result.IsError)
 	require.Equal(t, "music", fake.key)
-	require.Equal(t, games.Caller{UserUUID: user, Origin: sessionpkg.DraftOriginMCP}, fake.callers[1])
+	require.Equal(t, games.Caller{UserUUID: user, Origin: versions.DraftOriginMCP}, fake.callers[1])
 	require.Contains(t, result.Content[0].(*sdk.TextContent).Text, `"upload_url":"https://api/v1/asset-uploads/t"`)
 }
 

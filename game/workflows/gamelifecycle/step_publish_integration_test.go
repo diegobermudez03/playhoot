@@ -33,7 +33,7 @@ func TestPublicationIntegration(t *testing.T) {
 		require.NoError(t, err)
 		// Unreachable for games named at creation; kept as a defense.
 		require.NoError(t, db.Exec(`UPDATE games SET name = ? WHERE uuid = ?`, "", created.GameUUID).Error)
-		started, err := manager.BeginPublication(ctx, owner, created.GameUUID, 1, game.Private, "publish")
+		started, err := manager.BeginPublication(ctx, owner, created.GameUUID, 1, "publish")
 		require.NoError(t, err)
 		require.Equal(t, game.Publication{Outcome: game.PublicationNotReady, Blockers: []string{"name_required"}}, started)
 		pending, err := manager.FindPendingPublication(ctx, owner, created.GameUUID)
@@ -43,18 +43,18 @@ func TestPublicationIntegration(t *testing.T) {
 
 	t.Run("a publication is recorded, completed once and published", func(t *testing.T) {
 		owner, created := named(t)
-		started, err := manager.BeginPublication(ctx, owner, created.GameUUID, 3, game.Private, "publish")
+		started, err := manager.BeginPublication(ctx, owner, created.GameUUID, 3, "publish")
 		require.NoError(t, err)
 		require.Equal(t, game.PublicationStarted, started.Outcome)
 		require.Equal(t, created.EditionVersionUUID, started.Release.VersionUUID)
 		require.Equal(t, int64(1), started.Release.Sequence)
 
-		retried, err := manager.BeginPublication(ctx, owner, created.GameUUID, 3, game.Private, "publish")
+		retried, err := manager.BeginPublication(ctx, owner, created.GameUUID, 3, "publish")
 		require.NoError(t, err)
 		require.Equal(t, started.Release.UUID, retried.Release.UUID)
-		_, err = manager.BeginPublication(ctx, owner, created.GameUUID, 3, game.Public, "publish")
+		_, err = manager.BeginPublication(ctx, owner, created.GameUUID, 4, "publish")
 		require.ErrorIs(t, err, game.ErrIdempotencyConflict)
-		other, err := manager.BeginPublication(ctx, owner, created.GameUUID, 3, game.Public, "another")
+		other, err := manager.BeginPublication(ctx, owner, created.GameUUID, 3, "another")
 		require.NoError(t, err)
 		require.Equal(t, game.PublicationPending, other.Outcome)
 		require.Equal(t, started.Release.UUID, other.Release.UUID)
@@ -71,15 +71,13 @@ func TestPublicationIntegration(t *testing.T) {
 		require.Equal(t, completed.CompletedAt.UTC(), again.CompletedAt.UTC())
 
 		var row struct {
-			Visibility    string
 			Published     bool
 			EditionStatus string
 		}
 		require.NoError(t, db.Raw(`
-			SELECT g.visibility, g.published_at IS NOT NULL AS published, e.status AS edition_status
+			SELECT g.published_at IS NOT NULL AS published, e.status AS edition_status
 			FROM games g JOIN game_editions e ON e.game_id = g.id WHERE g.uuid = ?
 		`, created.GameUUID).Scan(&row).Error)
-		require.Equal(t, string(game.Private), row.Visibility)
 		require.True(t, row.Published)
 		require.Equal(t, string(edition.Published), row.EditionStatus)
 
@@ -90,10 +88,10 @@ func TestPublicationIntegration(t *testing.T) {
 		require.NoError(t, err)
 		require.Nil(t, none)
 
-		replayed, err := manager.BeginPublication(ctx, owner, created.GameUUID, 3, game.Private, "publish")
+		replayed, err := manager.BeginPublication(ctx, owner, created.GameUUID, 3, "publish")
 		require.NoError(t, err)
 		require.Equal(t, game.PublicationCompleted, replayed.Outcome)
-		closed, err := manager.BeginPublication(ctx, owner, created.GameUUID, 3, game.Private, "later")
+		closed, err := manager.BeginPublication(ctx, owner, created.GameUUID, 3, "later")
 		require.NoError(t, err)
 		require.Equal(t, game.PublicationNotEditable, closed.Outcome)
 
@@ -114,7 +112,7 @@ func TestPublicationIntegration(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, game.EditionAlreadyOpen, second.Outcome)
 
-			republished, err := manager.BeginPublication(ctx, owner, created.GameUUID, 1, game.Public, "republish")
+			republished, err := manager.BeginPublication(ctx, owner, created.GameUUID, 1, "republish")
 			require.NoError(t, err)
 			require.Equal(t, int64(2), republished.Release.Sequence)
 			require.Equal(t, opened.VersionUUID, republished.Release.VersionUUID)
@@ -123,15 +121,15 @@ func TestPublicationIntegration(t *testing.T) {
 
 	t.Run("an abandoned release frees the game for another publication", func(t *testing.T) {
 		owner, created := named(t)
-		started, err := manager.BeginPublication(ctx, owner, created.GameUUID, 2, game.Public, "publish")
+		started, err := manager.BeginPublication(ctx, owner, created.GameUUID, 2, "publish")
 		require.NoError(t, err)
 		abandoned, err := manager.AbandonPublication(ctx, started.Release.UUID, "revision_changed")
 		require.NoError(t, err)
 		require.NotNil(t, abandoned.AbandonedAt)
-		replayed, err := manager.BeginPublication(ctx, owner, created.GameUUID, 2, game.Public, "publish")
+		replayed, err := manager.BeginPublication(ctx, owner, created.GameUUID, 2, "publish")
 		require.NoError(t, err)
 		require.Equal(t, game.PublicationAbandoned, replayed.Outcome)
-		retried, err := manager.BeginPublication(ctx, owner, created.GameUUID, 3, game.Public, "publish-again")
+		retried, err := manager.BeginPublication(ctx, owner, created.GameUUID, 3, "publish-again")
 		require.NoError(t, err)
 		require.Equal(t, game.PublicationStarted, retried.Outcome)
 		require.Equal(t, int64(2), retried.Release.Sequence)

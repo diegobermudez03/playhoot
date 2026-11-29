@@ -4,11 +4,11 @@
 package gamemanifest
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"fmt"
 
 	"github.com/diegobermudez03/playhoot/play/internal/business/commands"
 	"github.com/diegobermudez03/playhoot/play/internal/business/inputs"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 // Rules are what the Runtime knows about a game version's players, inputs
@@ -31,7 +31,7 @@ type Rules struct {
 }
 
 // Compile reads loaded into Rules; an invalid declaration is an error.
-func Compile(loaded sessionpkg.RuntimeManifest) (Rules, error) {
+func Compile(loaded versions.RuntimeManifest) (Rules, error) {
 	schema, err := inputs.NewSchema(Inputs(loaded.Inputs))
 	if err != nil {
 		return Rules{}, fmt.Errorf("reading the manifest's inputs: %w", err)
@@ -55,7 +55,7 @@ func Compile(loaded sessionpkg.RuntimeManifest) (Rules, error) {
 }
 
 // Inputs is a manifest's input declarations as the inputs package takes them.
-func Inputs(declared []sessionpkg.RuntimeInput) []inputs.Declaration {
+func Inputs(declared []versions.RuntimeInput) []inputs.Declaration {
 	declarations := make([]inputs.Declaration, len(declared))
 	for i, input := range declared {
 		declarations[i] = inputs.Declaration{

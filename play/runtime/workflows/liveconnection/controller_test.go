@@ -1,6 +1,7 @@
 package liveconnection
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -42,8 +43,8 @@ func testDependencies() *controllerDependencies {
 // fixedFrontends signs every frontend access as the same, empty one.
 type fixedFrontends struct{}
 
-func (fixedFrontends) FrontendAccess(context.Context, string) (sessionpkg.FrontendAccess, error) {
-	return sessionpkg.FrontendAccess{}, nil
+func (fixedFrontends) FrontendAccess(context.Context, string) (versions.FrontendAccess, error) {
+	return versions.FrontendAccess{}, nil
 }
 
 // mustRegisterAdmin registers userUUID's admin connection, which the test
@@ -387,7 +388,7 @@ func TestRun(t *testing.T) {
 		gomock.InOrder(
 			starts.EXPECT().CheckStartEligibility(anyCtx, "session-1", "creator", 1).
 				Return(sessionpkg.StartEligibility{Outcome: sessionpkg.StartEligible, GameVersionUUID: "game-version", Script: script}, nil),
-			frontends.EXPECT().FrontendAccess(anyCtx, "session-1").Return(sessionpkg.FrontendAccess{}, nil),
+			frontends.EXPECT().FrontendAccess(anyCtx, "session-1").Return(versions.FrontendAccess{}, nil),
 			sandboxMock.EXPECT().CreateContext(anyCtx, sandbox.ContextSpec{GameVersionUUID: "game-version", Script: script}).Return("context-1", nil),
 			sandboxMock.EXPECT().Start(anyCtx, "context-1", sandbox.StartInput{Participants: []string{"P1"}, RandomSeed: 42}).
 				Return(sandbox.StartResult{Outcome: sandbox.ScriptSucceeded, State: []byte(`{}`), ContextRevision: 1}, nil),

@@ -13,7 +13,7 @@ import (
 
 	"github.com/diegobermudez03/playhoot/play/session/batches/reconcilesessions/internal/repo"
 	"github.com/diegobermudez03/playhoot/play/session/internal/business/endcause"
-	"github.com/diegobermudez03/playhoot/play/session/internal/testdb"
+	"github.com/diegobermudez03/playhoot/play/internal/testdb"
 )
 
 func TestMain(m *testing.M) {

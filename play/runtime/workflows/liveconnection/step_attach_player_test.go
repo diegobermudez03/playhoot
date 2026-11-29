@@ -1,6 +1,7 @@
 package liveconnection
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"testing"
@@ -40,11 +41,11 @@ func TestAttachPlayer(t *testing.T) {
 		otherUUID   = "aaaaaaaa-aaaa-4aaa-8aaa-000000000002"
 	)
 	ctx := context.Background()
-	anyDevice := sessionpkg.RuntimeInputRequirements{Devices: "both", UsesPointerPress: true}
-	desktopOnly := sessionpkg.RuntimeInputRequirements{Devices: "desktop", UsesKeyboard: true, UsesPointerPress: true}
-	loadsManifest := func(deps dependencies, maxPlayers int, requirements sessionpkg.RuntimeInputRequirements) {
+	anyDevice := versions.RuntimeInputRequirements{Devices: "both", UsesPointerPress: true}
+	desktopOnly := versions.RuntimeInputRequirements{Devices: "desktop", UsesKeyboard: true, UsesPointerPress: true}
+	loadsManifest := func(deps dependencies, maxPlayers int, requirements versions.RuntimeInputRequirements) {
 		deps.manifests.EXPECT().LoadRuntimeManifest(ctx, sessionUUID).
-			Return(sessionpkg.RuntimeManifest{MinPlayers: 1, MaxPlayers: maxPlayers, InputRequirements: requirements}, nil)
+			Return(versions.RuntimeManifest{MinPlayers: 1, MaxPlayers: maxPlayers, InputRequirements: requirements}, nil)
 	}
 	// eligible makes the Session admit players, checked before the device.
 	eligible := func(deps dependencies) *gomock.Call {
@@ -95,7 +96,7 @@ func TestAttachPlayer(t *testing.T) {
 		},
 		"desktop_is_rejected_from_a_mobile_game": func(t *testing.T, deps dependencies) test {
 			eligible(deps)
-			loadsManifest(deps, 8, sessionpkg.RuntimeInputRequirements{Devices: "mobile", UsesPointerPress: true})
+			loadsManifest(deps, 8, versions.RuntimeInputRequirements{Devices: "mobile", UsesPointerPress: true})
 			return test{
 				ownerEpoch:           1,
 				device:               runtime.DeviceDesktop,
@@ -127,7 +128,7 @@ func TestAttachPlayer(t *testing.T) {
 		},
 		"unknown_devices_of_the_game_are_broken_data": func(t *testing.T, deps dependencies) test {
 			eligible(deps)
-			loadsManifest(deps, 8, sessionpkg.RuntimeInputRequirements{Devices: "tv"})
+			loadsManifest(deps, 8, versions.RuntimeInputRequirements{Devices: "tv"})
 			return test{ownerEpoch: 1, device: runtime.DeviceDesktop, expectedErr: true}
 		},
 		"full_lobby_rejects": func(t *testing.T, deps dependencies) test {
@@ -182,7 +183,7 @@ func TestAttachPlayer(t *testing.T) {
 			gomock.InOrder(
 				deps.players.EXPECT().EligibleToJoinAsPlayer(ctx, sessionUUID).Return(sessionpkg.PlayerJoinSessionStarted, nil),
 				deps.manifests.EXPECT().LoadRuntimeManifest(ctx, sessionUUID).
-					Return(sessionpkg.RuntimeManifest{MinPlayers: 1, MaxPlayers: 8, InputRequirements: anyDevice}, nil),
+					Return(versions.RuntimeManifest{MinPlayers: 1, MaxPlayers: 8, InputRequirements: anyDevice}, nil),
 				deps.limits.EXPECT().LoadSessionLimits(anyCtx, sessionUUID).Return(sessionpkg.SessionLimits{ExpiresAt: time.Now().Add(time.Hour)}, nil),
 				deps.starts.EXPECT().LoadRunningSession(anyCtx, sessionUUID).Return(sessionpkg.RunningSession{}, sessionpkg.ErrSessionNotRunning),
 			)
@@ -234,7 +235,7 @@ func TestAttachPlayer(t *testing.T) {
 			gomock.InOrder(
 				deps.players.EXPECT().EligibleToJoinAsPlayer(ctx, sessionUUID).Return(sessionpkg.PlayerJoinSessionStarted, nil),
 				deps.manifests.EXPECT().LoadRuntimeManifest(ctx, sessionUUID).
-					Return(sessionpkg.RuntimeManifest{MinPlayers: 1, MaxPlayers: 8, InputRequirements: desktopOnly}, nil),
+					Return(versions.RuntimeManifest{MinPlayers: 1, MaxPlayers: 8, InputRequirements: desktopOnly}, nil),
 				deps.limits.EXPECT().LoadSessionLimits(anyCtx, sessionUUID).Return(sessionpkg.SessionLimits{ExpiresAt: time.Now().Add(time.Hour)}, nil),
 				deps.starts.EXPECT().LoadRunningSession(anyCtx, sessionUUID).Return(sessionpkg.RunningSession{}, sessionpkg.ErrSessionNotRunning),
 			)
@@ -247,7 +248,7 @@ func TestAttachPlayer(t *testing.T) {
 		},
 		"loading_the_manifest_fails": func(t *testing.T, deps dependencies) test {
 			eligible(deps)
-			deps.manifests.EXPECT().LoadRuntimeManifest(ctx, sessionUUID).Return(sessionpkg.RuntimeManifest{}, errors.New("database down"))
+			deps.manifests.EXPECT().LoadRuntimeManifest(ctx, sessionUUID).Return(versions.RuntimeManifest{}, errors.New("database down"))
 			return test{ownerEpoch: 1, device: runtime.DeviceDesktop, expectedErr: true}
 		},
 		"eligibility_check_fails": func(t *testing.T, deps dependencies) test {

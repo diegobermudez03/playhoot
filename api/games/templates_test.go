@@ -1,6 +1,7 @@
 package games
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"net/http"
 	"testing"
 
@@ -10,7 +11,6 @@ import (
 	"github.com/diegobermudez03/playhoot/discovery"
 	"github.com/diegobermudez03/playhoot/game"
 	"github.com/diegobermudez03/playhoot/orchestrator/gameauthoring"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 const testTemplateGame = "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
@@ -50,7 +50,7 @@ func TestHandleTemplates(t *testing.T) {
 			"card_brief_manifest_and_files": func(t *testing.T, deps dependencies) test {
 				deps.template.EXPECT().InspectTemplate(gomock.Any(), testTemplateGame).Return(composergameauthoring.TemplateRead{
 					Found: true, Template: game.Template{GameUUID: testTemplateGame, Name: "Quiz", Description: "A quiz"}, Revision: 9,
-					Brief: &brief, Manifest: []byte(`{"players":{"min":1,"max":30}}`), Files: []sessionpkg.DraftFile{{Path: "server/game.ts", SHA256: "s", Size: 10}},
+					Brief: &brief, Manifest: []byte(`{"players":{"min":1,"max":30}}`), Files: []versions.DraftFile{{Path: "server/game.ts", SHA256: "s", Size: 10}},
 				}, nil)
 				return test{method: http.MethodGet, target: "/", pathValues: map[string]string{"templateGameUUID": testTemplateGame}, expectedCode: http.StatusOK,
 					expectedBody: `{"game_uuid":"` + testTemplateGame + `","name":"Quiz","description":"A quiz","featured":false,"revision":9,"brief":{"format":"playhoot.brief.v1"},"manifest":{"players":{"min":1,"max":30}},"files":[{"path":"server/game.ts","sha256":"s","size":10}]}`}
@@ -59,7 +59,7 @@ func TestHandleTemplates(t *testing.T) {
 				values := `{"format":"playhoot.config.v1","values":{"rounds":5}}`
 				deps.template.EXPECT().InspectTemplate(gomock.Any(), testTemplateGame).Return(composergameauthoring.TemplateRead{
 					Found: true, Template: game.Template{GameUUID: testTemplateGame, Name: "Quiz"}, Revision: 9,
-					ConfigDeclared: []byte(`{"rounds":{"type":"number","description":"Rounds","default":3}}`), ConfigValues: &values, Files: []sessionpkg.DraftFile{},
+					ConfigDeclared: []byte(`{"rounds":{"type":"number","description":"Rounds","default":3}}`), ConfigValues: &values, Files: []versions.DraftFile{},
 				}, nil)
 				return test{method: http.MethodGet, target: "/", pathValues: map[string]string{"templateGameUUID": testTemplateGame}, expectedCode: http.StatusOK,
 					expectedBody: `{"game_uuid":"` + testTemplateGame + `","name":"Quiz","description":"","featured":false,"revision":9,"config":{"declared":{"rounds":{"type":"number","description":"Rounds","default":3}},"values":{"format":"playhoot.config.v1","values":{"rounds":5}}},"files":[]}`}
@@ -77,7 +77,7 @@ func TestHandleTemplates(t *testing.T) {
 		run(t, map[string]func(t *testing.T, deps dependencies) test{
 			"some_files": func(t *testing.T, deps dependencies) test {
 				deps.template.EXPECT().ReadTemplateFiles(gomock.Any(), testTemplateGame, []string{"server/game.ts", "x.ts"}).Return(composergameauthoring.TemplateFiles{
-					Found: true, Revision: 9, Files: []sessionpkg.DraftFile{{Path: "server/game.ts", SHA256: "s", Size: 16, Content: &code}}, Missing: []string{"x.ts"},
+					Found: true, Revision: 9, Files: []versions.DraftFile{{Path: "server/game.ts", SHA256: "s", Size: 16, Content: &code}}, Missing: []string{"x.ts"},
 				}, nil)
 				return test{method: http.MethodGet, target: "/?path=server/game.ts&path=x.ts", pathValues: map[string]string{"templateGameUUID": testTemplateGame}, expectedCode: http.StatusOK,
 					expectedBody: `{"revision":9,"files":[{"path":"server/game.ts","sha256":"s","size":16,"content":"export default 1"}],"missing":["x.ts"]}`}
@@ -96,22 +96,22 @@ func TestHandleUseTemplate(t *testing.T) {
 	found := game.EditableVersionFound
 	run(t, map[string]func(t *testing.T, deps dependencies) test{
 		"switched": func(t *testing.T, deps dependencies) test {
-			deps.editor.EXPECT().UseTemplate(gomock.Any(), callerUUID, gameUUID, testTemplateGame, int64(3), "k", sessionpkg.DraftOriginWeb).
-				Return(gameauthoring.DraftEdit{Access: found, Result: sessionpkg.DraftChangeResult{Outcome: sessionpkg.DraftChangeApplied, Revision: 4}}, nil)
+			deps.editor.EXPECT().UseTemplate(gomock.Any(), callerUUID, gameUUID, testTemplateGame, int64(3), "k", versions.DraftOriginWeb).
+				Return(gameauthoring.DraftEdit{Access: found, Result: versions.DraftChangeResult{Outcome: versions.DraftChangeApplied, Revision: 4}}, nil)
 			tc := post(`{"template_game_uuid":"` + testTemplateGame + `","base_revision":3,"idempotency_key":"k"}`)
 			tc.expectedCode = http.StatusOK
 			tc.expectedBody = `{"outcome":"applied","revision":4}`
 			return tc
 		},
 		"not_a_template": func(t *testing.T, deps dependencies) test {
-			deps.editor.EXPECT().UseTemplate(gomock.Any(), callerUUID, gameUUID, testTemplateGame, int64(3), "k", sessionpkg.DraftOriginWeb).Return(gameauthoring.DraftEdit{}, gameauthoring.ErrTemplateNotFound)
+			deps.editor.EXPECT().UseTemplate(gomock.Any(), callerUUID, gameUUID, testTemplateGame, int64(3), "k", versions.DraftOriginWeb).Return(gameauthoring.DraftEdit{}, gameauthoring.ErrTemplateNotFound)
 			tc := post(`{"template_game_uuid":"` + testTemplateGame + `","base_revision":3,"idempotency_key":"k"}`)
 			tc.expectedCode = http.StatusNotFound
 			return tc
 		},
 		"stale_base": func(t *testing.T, deps dependencies) test {
-			deps.editor.EXPECT().UseTemplate(gomock.Any(), callerUUID, gameUUID, testTemplateGame, int64(3), "k", sessionpkg.DraftOriginWeb).
-				Return(gameauthoring.DraftEdit{Access: found, Result: sessionpkg.DraftChangeResult{Outcome: sessionpkg.DraftChangeConflict, Revision: 5}}, nil)
+			deps.editor.EXPECT().UseTemplate(gomock.Any(), callerUUID, gameUUID, testTemplateGame, int64(3), "k", versions.DraftOriginWeb).
+				Return(gameauthoring.DraftEdit{Access: found, Result: versions.DraftChangeResult{Outcome: versions.DraftChangeConflict, Revision: 5}}, nil)
 			tc := post(`{"template_game_uuid":"` + testTemplateGame + `","base_revision":3,"idempotency_key":"k"}`)
 			tc.expectedCode = http.StatusConflict
 			return tc

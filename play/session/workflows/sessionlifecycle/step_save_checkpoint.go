@@ -9,7 +9,7 @@ import (
 
 	"github.com/diegobermudez03/playhoot/logging"
 	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
-	"github.com/diegobermudez03/playhoot/play/session/internal/business/sessionstatus"
+	"github.com/diegobermudez03/playhoot/play/internal/business/sessionstatus"
 	internalrepo "github.com/diegobermudez03/playhoot/play/session/workflows/sessionlifecycle/internal/repo"
 	"github.com/diegobermudez03/playhoot/utils"
 )

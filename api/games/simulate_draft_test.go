@@ -1,6 +1,7 @@
 package games
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -13,7 +14,6 @@ import (
 	composergameauthoring "github.com/diegobermudez03/playhoot/composer/gameauthoring"
 	"github.com/diegobermudez03/playhoot/game"
 	"github.com/diegobermudez03/playhoot/play/runtime"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 func TestHandleSimulateDraft(t *testing.T) {
@@ -53,7 +53,7 @@ func TestHandleSimulateDraft(t *testing.T) {
 	tests := map[string]func(t *testing.T, deps dependencies) test{
 		"simulated_answers_a_summary": func(t *testing.T, deps dependencies) test {
 			deps.reader.EXPECT().SimulateDraft(gomock.Any(), callerUUID, gameUUID, int64(0), scenario).
-				Return(composergameauthoring.DraftSimulation{Access: game.EditableVersionFound, Revision: 3, BuildStatus: sessionpkg.DraftBuildSucceeded, Ready: true, ToolchainVersion: "tc-1", Result: expected}, nil)
+				Return(composergameauthoring.DraftSimulation{Access: game.EditableVersionFound, Revision: 3, BuildStatus: versions.DraftBuildSucceeded, Ready: true, ToolchainVersion: "tc-1", Result: expected}, nil)
 			tc := post(body)
 			tc.expectedCode = http.StatusOK
 			tc.expectedBody = `{"format":"playhoot.simulation-summary.v1","result_id":"r-1","expires_at":"2026-11-06T12:30:00Z","revision":3,"toolchain_version":"tc-1",
@@ -66,7 +66,7 @@ func TestHandleSimulateDraft(t *testing.T) {
 		},
 		"full_detail_answers_everything": func(t *testing.T, deps dependencies) test {
 			deps.reader.EXPECT().SimulateDraft(gomock.Any(), callerUUID, gameUUID, int64(0), scenario).
-				Return(composergameauthoring.DraftSimulation{Access: game.EditableVersionFound, Revision: 3, BuildStatus: sessionpkg.DraftBuildSucceeded, Ready: true, Result: ran}, nil)
+				Return(composergameauthoring.DraftSimulation{Access: game.EditableVersionFound, Revision: 3, BuildStatus: versions.DraftBuildSucceeded, Ready: true, Result: ran}, nil)
 			tc := post(body[:len(body)-1] + `,"detail":"full"}`)
 			tc.expectedCode = http.StatusOK
 			tc.expectedBody = `{"format":"playhoot.simulation-result.v1","result_id":"r-1","expires_at":"2026-11-06T12:30:00Z","revision":3,"players":["P1","P2"],"seed":1,"finished":true,"finished_at_ms":150,
@@ -86,7 +86,7 @@ func TestHandleSimulateDraft(t *testing.T) {
 		},
 		"a_saved_scenario_by_path": func(t *testing.T, deps dependencies) test {
 			deps.reader.EXPECT().SimulateSavedScenarios(gomock.Any(), callerUUID, gameUUID, int64(2), "scenarios/win.json").
-				Return(composergameauthoring.DraftSavedSimulations{Access: game.EditableVersionFound, Revision: 2, BuildStatus: sessionpkg.DraftBuildSucceeded, Ready: true, Runs: []composergameauthoring.SavedScenarioRun{saved("scenarios/win.json", passing)}}, nil)
+				Return(composergameauthoring.DraftSavedSimulations{Access: game.EditableVersionFound, Revision: 2, BuildStatus: versions.DraftBuildSucceeded, Ready: true, Runs: []composergameauthoring.SavedScenarioRun{saved("scenarios/win.json", passing)}}, nil)
 			tc := post(`{"revision":2,"scenario_path":"scenarios/win.json"}`)
 			tc.expectedCode = http.StatusOK
 			return tc
@@ -102,7 +102,7 @@ func TestHandleSimulateDraft(t *testing.T) {
 		"every_saved_scenario": func(t *testing.T, deps dependencies) test {
 			invalid := runtime.SimulationResult{Outcome: runtime.SimulationInvalid, Diagnostics: []runtime.SimulationDiagnostic{{Field: "players", Message: "1 to 8"}}}
 			deps.reader.EXPECT().SimulateSavedScenarios(gomock.Any(), callerUUID, gameUUID, int64(0), "").
-				Return(composergameauthoring.DraftSavedSimulations{Access: game.EditableVersionFound, Revision: 3, BuildStatus: sessionpkg.DraftBuildSucceeded, Ready: true, ToolchainVersion: "tc-1",
+				Return(composergameauthoring.DraftSavedSimulations{Access: game.EditableVersionFound, Revision: 3, BuildStatus: versions.DraftBuildSucceeded, Ready: true, ToolchainVersion: "tc-1",
 					Runs: []composergameauthoring.SavedScenarioRun{
 						saved("scenarios/a.json", passing),
 						{Path: "scenarios/b.json", Diagnostics: []runtime.SimulationDiagnostic{{Field: "format", Message: "must be playhoot.scenario.v1"}}},
@@ -153,7 +153,7 @@ func TestHandleSimulateDraft(t *testing.T) {
 		},
 		"a_build_that_did_not_succeed": func(t *testing.T, deps dependencies) test {
 			deps.reader.EXPECT().SimulateDraft(gomock.Any(), callerUUID, gameUUID, int64(4), gomock.Any()).
-				Return(composergameauthoring.DraftSimulation{Access: game.EditableVersionFound, Revision: 4, BuildStatus: sessionpkg.DraftBuildFailed}, nil)
+				Return(composergameauthoring.DraftSimulation{Access: game.EditableVersionFound, Revision: 4, BuildStatus: versions.DraftBuildFailed}, nil)
 			tc := post(`{"format":"playhoot.scenario.v1","revision":4,"players":1,"duration_ms":100}`)
 			tc.expectedCode = http.StatusConflict
 			tc.expectedBody = `{"code":"build_not_ready","message":"only a revision whose build SUCCEEDED can be simulated","revision":4,"build_status":"FAILED"}`
@@ -161,7 +161,7 @@ func TestHandleSimulateDraft(t *testing.T) {
 		},
 		"a_revision_without_build": func(t *testing.T, deps dependencies) test {
 			deps.reader.EXPECT().SimulateDraft(gomock.Any(), callerUUID, gameUUID, int64(9), gomock.Any()).
-				Return(composergameauthoring.DraftSimulation{}, sessionpkg.ErrDraftBuildNotFound)
+				Return(composergameauthoring.DraftSimulation{}, versions.ErrDraftBuildNotFound)
 			tc := post(`{"format":"playhoot.scenario.v1","revision":9,"players":1,"duration_ms":100}`)
 			tc.expectedCode = http.StatusConflict
 			tc.expectedBody = `{"code":"build_not_ready","message":"that revision has no build to simulate"}`
@@ -181,7 +181,7 @@ func TestHandleSimulateDraft(t *testing.T) {
 					Return(composergameauthoring.DraftSimulation{Access: game.EditableVersionFound, Missing: true}, nil),
 				deps.editor.EXPECT().EnsureDraft(gomock.Any(), callerUUID, gameUUID).Return(game.EditableVersionFound, nil),
 				deps.reader.EXPECT().SimulateDraft(gomock.Any(), callerUUID, gameUUID, int64(0), gomock.Any()).
-					Return(composergameauthoring.DraftSimulation{Access: game.EditableVersionFound, Revision: 1, BuildStatus: sessionpkg.DraftBuildQueued}, nil),
+					Return(composergameauthoring.DraftSimulation{Access: game.EditableVersionFound, Revision: 1, BuildStatus: versions.DraftBuildQueued}, nil),
 			)
 			tc := post(`{"format":"playhoot.scenario.v1","players":1,"duration_ms":100}`)
 			tc.expectedCode = http.StatusConflict

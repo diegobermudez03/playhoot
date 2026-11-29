@@ -24,7 +24,7 @@ func TestDeleteUserGames(t *testing.T) {
 		t.Helper()
 		gameUUID := uuid.NewString()
 		require.NoError(t, db.Exec(`
-			INSERT INTO games (uuid, name, description, owner_uuid, visibility) VALUES (?, ?, '', ?, 'draft')`,
+			INSERT INTO games (uuid, name, description, owner_uuid) VALUES (?, ?, '', ?)`,
 			gameUUID, "A game", ownerUUID,
 		).Error)
 		return gameUUID

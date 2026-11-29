@@ -14,7 +14,6 @@ type GameSummaryResponse struct {
 	GameUUID   string    `json:"game_uuid"`
 	Name       string    `json:"name"`
 	Published  bool      `json:"published"`
-	Visibility string    `json:"visibility"`
 	Editing    bool      `json:"editing"`
 	Publishing bool      `json:"publishing"`
 	UpdatedAt  time.Time `json:"updated_at"`
@@ -46,7 +45,7 @@ func (h *Handler) ListGames(ctx context.Context, userUUID string) ([]GameSummary
 	games := make([]GameSummaryResponse, len(listed))
 	for i, summary := range listed {
 		games[i] = GameSummaryResponse{
-			GameUUID: summary.GameUUID, Name: summary.Name, Published: summary.Published, Visibility: string(summary.Visibility),
+			GameUUID: summary.GameUUID, Name: summary.Name, Published: summary.Published,
 			Editing: summary.Editing, Publishing: summary.Publishing, UpdatedAt: summary.UpdatedAt,
 		}
 	}

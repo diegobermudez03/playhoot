@@ -16,8 +16,10 @@ func migration20260822000000Games() *gormigrate.Migration {
 					name TEXT NOT NULL,
 					description TEXT NOT NULL,
 					owner_uuid UUID NOT NULL,
-					visibility TEXT NOT NULL,
 					published_at TIMESTAMPTZ NULL,
+					-- The EXECUTABLE version new Sessions use; empty means the
+					-- game is unavailable. Its history is game_version_choices.
+					chosen_version_uuid UUID NULL,
 					-- Whether its owner lets others start games from it once
 					-- published, and whether Playhoot features it to AIs.
 					template_allowed BOOLEAN NOT NULL DEFAULT FALSE,

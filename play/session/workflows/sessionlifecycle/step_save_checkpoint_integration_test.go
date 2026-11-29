@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
-	"github.com/diegobermudez03/playhoot/play/session/internal/objectstore"
-	"github.com/diegobermudez03/playhoot/play/session/internal/testdb"
+	"github.com/diegobermudez03/playhoot/play/internal/objectstore"
+	"github.com/diegobermudez03/playhoot/play/internal/testdb"
 )
 
 func TestSaveCheckpointIntegration(t *testing.T) {

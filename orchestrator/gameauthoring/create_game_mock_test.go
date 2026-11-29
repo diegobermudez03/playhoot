@@ -15,7 +15,7 @@ import (
 	reflect "reflect"
 
 	game "github.com/diegobermudez03/playhoot/game"
-	session "github.com/diegobermudez03/playhoot/play/session"
+	versions "github.com/diegobermudez03/playhoot/play/versions"
 	gomock "go.uber.org/mock/gomock"
 )
 
@@ -122,10 +122,10 @@ func (m *MockdraftWriter) EXPECT() *MockdraftWriterMockRecorder {
 }
 
 // ApplyChanges mocks base method.
-func (m *MockdraftWriter) ApplyChanges(ctx context.Context, versionUUID string, change session.DraftChange) (session.DraftChangeResult, error) {
+func (m *MockdraftWriter) ApplyChanges(ctx context.Context, versionUUID string, change versions.DraftChange) (versions.DraftChangeResult, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ApplyChanges", ctx, versionUUID, change)
-	ret0, _ := ret[0].(session.DraftChangeResult)
+	ret0, _ := ret[0].(versions.DraftChangeResult)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -137,10 +137,10 @@ func (mr *MockdraftWriterMockRecorder) ApplyChanges(ctx, versionUUID, change any
 }
 
 // ApplyTemplate mocks base method.
-func (m *MockdraftWriter) ApplyTemplate(ctx context.Context, versionUUID string, template session.DraftTemplate, baseRevision int64, idempotencyKey, origin string) (session.DraftChangeResult, error) {
+func (m *MockdraftWriter) ApplyTemplate(ctx context.Context, versionUUID string, template versions.DraftTemplate, baseRevision int64, idempotencyKey, origin string) (versions.DraftChangeResult, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ApplyTemplate", ctx, versionUUID, template, baseRevision, idempotencyKey, origin)
-	ret0, _ := ret[0].(session.DraftChangeResult)
+	ret0, _ := ret[0].(versions.DraftChangeResult)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -152,10 +152,10 @@ func (mr *MockdraftWriterMockRecorder) ApplyTemplate(ctx, versionUUID, template,
 }
 
 // CreateDraftVersion mocks base method.
-func (m *MockdraftWriter) CreateDraftVersion(ctx context.Context, gameUUID, versionUUID string, start session.DraftStart) (session.DraftVersion, error) {
+func (m *MockdraftWriter) CreateDraftVersion(ctx context.Context, gameUUID, versionUUID string, start versions.DraftStart) (versions.DraftVersion, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "CreateDraftVersion", ctx, gameUUID, versionUUID, start)
-	ret0, _ := ret[0].(session.DraftVersion)
+	ret0, _ := ret[0].(versions.DraftVersion)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -167,10 +167,10 @@ func (mr *MockdraftWriterMockRecorder) CreateDraftVersion(ctx, gameUUID, version
 }
 
 // RemoveAsset mocks base method.
-func (m *MockdraftWriter) RemoveAsset(ctx context.Context, versionUUID, key, idempotencyKey, origin string) (session.DraftAssetResult, error) {
+func (m *MockdraftWriter) RemoveAsset(ctx context.Context, versionUUID, key, idempotencyKey, origin string) (versions.DraftAssetResult, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "RemoveAsset", ctx, versionUUID, key, idempotencyKey, origin)
-	ret0, _ := ret[0].(session.DraftAssetResult)
+	ret0, _ := ret[0].(versions.DraftAssetResult)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -182,10 +182,10 @@ func (mr *MockdraftWriterMockRecorder) RemoveAsset(ctx, versionUUID, key, idempo
 }
 
 // RestoreRevision mocks base method.
-func (m *MockdraftWriter) RestoreRevision(ctx context.Context, versionUUID string, revision, baseRevision int64, idempotencyKey, origin string) (session.DraftChangeResult, error) {
+func (m *MockdraftWriter) RestoreRevision(ctx context.Context, versionUUID string, revision, baseRevision int64, idempotencyKey, origin string) (versions.DraftChangeResult, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "RestoreRevision", ctx, versionUUID, revision, baseRevision, idempotencyKey, origin)
-	ret0, _ := ret[0].(session.DraftChangeResult)
+	ret0, _ := ret[0].(versions.DraftChangeResult)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -197,10 +197,10 @@ func (mr *MockdraftWriterMockRecorder) RestoreRevision(ctx, versionUUID, revisio
 }
 
 // UploadAsset mocks base method.
-func (m *MockdraftWriter) UploadAsset(ctx context.Context, versionUUID, key string, content io.Reader, idempotencyKey, origin string) (session.DraftAssetResult, error) {
+func (m *MockdraftWriter) UploadAsset(ctx context.Context, versionUUID, key string, content io.Reader, idempotencyKey, origin string) (versions.DraftAssetResult, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "UploadAsset", ctx, versionUUID, key, content, idempotencyKey, origin)
-	ret0, _ := ret[0].(session.DraftAssetResult)
+	ret0, _ := ret[0].(versions.DraftAssetResult)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }

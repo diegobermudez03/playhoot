@@ -1,6 +1,7 @@
 package simulategame
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"encoding/json"
 	"os"
@@ -13,7 +14,6 @@ import (
 	"github.com/diegobermudez03/playhoot/play/runtime"
 	"github.com/diegobermudez03/playhoot/play/runtime/sandbox"
 	"github.com/diegobermudez03/playhoot/play/runtime/sandbox/scriptcheck"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 func TestMain(m *testing.M) {
@@ -43,11 +43,11 @@ function playerDisconnected(state, participant, context) { return { state: state
 function project(state, participant, context) { return { me: participant, pos: state.pos, calls: state.log.length }; }
 `
 
-var logManifest = sessionpkg.RuntimeManifest{
+var logManifest = versions.RuntimeManifest{
 	MinPlayers: 1,
 	MaxPlayers: 2,
-	Inputs:     []sessionpkg.RuntimeInput{{Name: "x", Type: "number", Default: json.RawMessage(`0`)}},
-	Commands:   []sessionpkg.RuntimeCommand{{Name: "go"}, {Name: "end"}, {Name: "boom"}},
+	Inputs:     []versions.RuntimeInput{{Name: "x", Type: "number", Default: json.RawMessage(`0`)}},
+	Commands:   []versions.RuntimeCommand{{Name: "go"}, {Name: "end"}, {Name: "boom"}},
 	Update:     true,
 }
 
@@ -270,7 +270,7 @@ func TestSimulateStops(t *testing.T) {
 func TestSimulateABuiltGame(t *testing.T) {
 	script, err := os.ReadFile("../../sandbox/testdata/tap_race_sdk_v1.js")
 	require.NoError(t, err)
-	manifest := sessionpkg.RuntimeManifest{MinPlayers: 1, MaxPlayers: 8, Commands: []sessionpkg.RuntimeCommand{{Name: "tap"}}, Update: true}
+	manifest := versions.RuntimeManifest{MinPlayers: 1, MaxPlayers: 8, Commands: []versions.RuntimeCommand{{Name: "tap"}}, Update: true}
 	steps := make([]runtime.ScenarioStep, 20)
 	for i := range steps {
 		steps[i] = runtime.ScenarioStep{AtMs: int64(150 * (i + 1)), Player: "P1", Command: &runtime.ScenarioCommand{Name: "tap"}}

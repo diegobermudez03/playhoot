@@ -177,18 +177,18 @@ func (mr *MockpublishRepoMockRecorder) LockRelease(ctx, tx, releaseUUID any) *go
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LockRelease", reflect.TypeOf((*MockpublishRepo)(nil).LockRelease), ctx, tx, releaseUUID)
 }
 
-// MarkPublished mocks base method.
-func (m *MockpublishRepo) MarkPublished(ctx context.Context, tx *gorm.DB, game repo.OwnedGame, visibility string, at time.Time) error {
+// MarkFirstPublication mocks base method.
+func (m *MockpublishRepo) MarkFirstPublication(ctx context.Context, tx *gorm.DB, game repo.OwnedGame, at time.Time) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "MarkPublished", ctx, tx, game, visibility, at)
+	ret := m.ctrl.Call(m, "MarkFirstPublication", ctx, tx, game, at)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
-// MarkPublished indicates an expected call of MarkPublished.
-func (mr *MockpublishRepoMockRecorder) MarkPublished(ctx, tx, game, visibility, at any) *gomock.Call {
+// MarkFirstPublication indicates an expected call of MarkFirstPublication.
+func (mr *MockpublishRepoMockRecorder) MarkFirstPublication(ctx, tx, game, at any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MarkPublished", reflect.TypeOf((*MockpublishRepo)(nil).MarkPublished), ctx, tx, game, visibility, at)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MarkFirstPublication", reflect.TypeOf((*MockpublishRepo)(nil).MarkFirstPublication), ctx, tx, game, at)
 }
 
 // NextReleaseSequence mocks base method.

@@ -1,6 +1,7 @@
 package games
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"net/http"
 	"testing"
 	"time"
@@ -9,13 +10,12 @@ import (
 
 	composergameauthoring "github.com/diegobermudez03/playhoot/composer/gameauthoring"
 	"github.com/diegobermudez03/playhoot/game"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 func TestHandleReadDraftBuild(t *testing.T) {
 	created := time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)
-	succeeded := sessionpkg.DraftBuild{Revision: 3, Status: sessionpkg.DraftBuildSucceeded, QueuedAt: created, StartedAt: &created, FinishedAt: &created,
-		AspectRatio: "16:9", Reused: true, Server: &sessionpkg.DraftBuildArtifact{SHA256: "s", Size: 7}, Client: &sessionpkg.DraftBuildArtifact{SHA256: "c", Size: 9}}
+	succeeded := versions.DraftBuild{Revision: 3, Status: versions.DraftBuildSucceeded, QueuedAt: created, StartedAt: &created, FinishedAt: &created,
+		AspectRatio: "16:9", Reused: true, Server: &versions.DraftBuildArtifact{SHA256: "s", Size: 7}, Client: &versions.DraftBuildArtifact{SHA256: "c", Size: 9}}
 	get := func(target string) test {
 		return test{method: http.MethodGet, target: target, gameUUID: gameUUID, noStore: true}
 	}
@@ -31,7 +31,7 @@ func TestHandleReadDraftBuild(t *testing.T) {
 		},
 		"the_current_revision_without_waiting": func(t *testing.T, deps dependencies) test {
 			deps.reader.EXPECT().ReadDraftBuild(gomock.Any(), callerUUID, gameUUID, int64(0), time.Duration(0)).
-				Return(composergameauthoring.DraftBuildRead{Access: game.EditableVersionFound, Build: sessionpkg.DraftBuild{Revision: 4, Status: sessionpkg.DraftBuildQueued, QueuedAt: created}}, nil)
+				Return(composergameauthoring.DraftBuildRead{Access: game.EditableVersionFound, Build: versions.DraftBuild{Revision: 4, Status: versions.DraftBuildQueued, QueuedAt: created}}, nil)
 			tc := get("/")
 			tc.expectedCode = http.StatusOK
 			tc.expectedBody = `{"revision":4,"status":"QUEUED","diagnostic_count":0,"diagnostics":[],"reused":false,"queued_at":"2026-11-02T12:00:00Z"}`
@@ -44,7 +44,7 @@ func TestHandleReadDraftBuild(t *testing.T) {
 		},
 		"a_revision_without_build": func(t *testing.T, deps dependencies) test {
 			deps.reader.EXPECT().ReadDraftBuild(gomock.Any(), callerUUID, gameUUID, int64(2), time.Duration(0)).
-				Return(composergameauthoring.DraftBuildRead{}, sessionpkg.ErrDraftBuildNotFound)
+				Return(composergameauthoring.DraftBuildRead{}, versions.ErrDraftBuildNotFound)
 			tc := get("/?revision=2")
 			tc.expectedCode = http.StatusNotFound
 			tc.expectedBody = `{"code":"build_not_found","message":"that revision has no build"}`

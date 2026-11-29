@@ -55,7 +55,7 @@ func TestCreateGameAndEdition(t *testing.T) {
 
 	newGame := func(t *testing.T) (uint, NewGame) {
 		t.Helper()
-		game := NewGame{UUID: uuid.NewString(), OwnerUUID: uuid.NewString(), Visibility: "private", CreatedAt: now}
+		game := NewGame{UUID: uuid.NewString(), OwnerUUID: uuid.NewString(), CreatedAt: now}
 		id, err := repo.CreateGame(ctx, db, game)
 		require.NoError(t, err)
 		return id, game
@@ -72,11 +72,9 @@ func TestCreateGameAndEdition(t *testing.T) {
 		require.Equal(t, &CreatedGame{GameUUID: game.UUID, EditionVersionUUID: editionUUID, CreatedAt: now}, created)
 		var history struct {
 			Name        string
-			Visibility  string
 			IsPublished bool
 		}
-		require.NoError(t, db.Raw(`SELECT name, visibility, is_published FROM game_histories WHERE game_id = ?`, gameID).Scan(&history).Error)
-		require.Equal(t, "private", history.Visibility)
+		require.NoError(t, db.Raw(`SELECT name, is_published FROM game_histories WHERE game_id = ?`, gameID).Scan(&history).Error)
 		require.False(t, history.IsPublished)
 	})
 

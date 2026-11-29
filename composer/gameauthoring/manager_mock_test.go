@@ -18,7 +18,7 @@ import (
 	game "github.com/diegobermudez03/playhoot/game"
 	identity "github.com/diegobermudez03/playhoot/identity"
 	runtime "github.com/diegobermudez03/playhoot/play/runtime"
-	session "github.com/diegobermudez03/playhoot/play/session"
+	versions "github.com/diegobermudez03/playhoot/play/versions"
 	gomock "go.uber.org/mock/gomock"
 )
 
@@ -86,10 +86,10 @@ func (m *MockdraftReader) EXPECT() *MockdraftReaderMockRecorder {
 }
 
 // DiffRevisions mocks base method.
-func (m *MockdraftReader) DiffRevisions(ctx context.Context, versionUUID string, from, to int64, onlyPath string) (session.DraftRevisionDiff, error) {
+func (m *MockdraftReader) DiffRevisions(ctx context.Context, versionUUID string, from, to int64, onlyPath string) (versions.DraftRevisionDiff, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "DiffRevisions", ctx, versionUUID, from, to, onlyPath)
-	ret0, _ := ret[0].(session.DraftRevisionDiff)
+	ret0, _ := ret[0].(versions.DraftRevisionDiff)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -101,10 +101,10 @@ func (mr *MockdraftReaderMockRecorder) DiffRevisions(ctx, versionUUID, from, to,
 }
 
 // ListRevisions mocks base method.
-func (m *MockdraftReader) ListRevisions(ctx context.Context, versionUUID string, before int64, limit int) ([]session.DraftRevision, error) {
+func (m *MockdraftReader) ListRevisions(ctx context.Context, versionUUID string, before int64, limit int) ([]versions.DraftRevision, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ListRevisions", ctx, versionUUID, before, limit)
-	ret0, _ := ret[0].([]session.DraftRevision)
+	ret0, _ := ret[0].([]versions.DraftRevision)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -116,10 +116,10 @@ func (mr *MockdraftReaderMockRecorder) ListRevisions(ctx, versionUUID, before, l
 }
 
 // LoadBuiltRevision mocks base method.
-func (m *MockdraftReader) LoadBuiltRevision(ctx context.Context, versionUUID string, revision int64) (session.BuiltRevision, error) {
+func (m *MockdraftReader) LoadBuiltRevision(ctx context.Context, versionUUID string, revision int64) (versions.BuiltRevision, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "LoadBuiltRevision", ctx, versionUUID, revision)
-	ret0, _ := ret[0].(session.BuiltRevision)
+	ret0, _ := ret[0].(versions.BuiltRevision)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -131,10 +131,10 @@ func (mr *MockdraftReaderMockRecorder) LoadBuiltRevision(ctx, versionUUID, revis
 }
 
 // ReadBuild mocks base method.
-func (m *MockdraftReader) ReadBuild(ctx context.Context, versionUUID string, revision int64, wait time.Duration) (session.DraftBuild, error) {
+func (m *MockdraftReader) ReadBuild(ctx context.Context, versionUUID string, revision int64, wait time.Duration) (versions.DraftBuild, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ReadBuild", ctx, versionUUID, revision, wait)
-	ret0, _ := ret[0].(session.DraftBuild)
+	ret0, _ := ret[0].(versions.DraftBuild)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -146,10 +146,10 @@ func (mr *MockdraftReaderMockRecorder) ReadBuild(ctx, versionUUID, revision, wai
 }
 
 // ReadDraft mocks base method.
-func (m *MockdraftReader) ReadDraft(ctx context.Context, versionUUID string, revision int64, withContent bool) (session.DraftSnapshot, error) {
+func (m *MockdraftReader) ReadDraft(ctx context.Context, versionUUID string, revision int64, withContent bool) (versions.DraftSnapshot, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ReadDraft", ctx, versionUUID, revision, withContent)
-	ret0, _ := ret[0].(session.DraftSnapshot)
+	ret0, _ := ret[0].(versions.DraftSnapshot)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -161,10 +161,10 @@ func (mr *MockdraftReaderMockRecorder) ReadDraft(ctx, versionUUID, revision, wit
 }
 
 // RevisionChanges mocks base method.
-func (m *MockdraftReader) RevisionChanges(ctx context.Context, versionUUID string, since, upTo int64) (session.DraftRevisionChanges, error) {
+func (m *MockdraftReader) RevisionChanges(ctx context.Context, versionUUID string, since, upTo int64) (versions.DraftRevisionChanges, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "RevisionChanges", ctx, versionUUID, since, upTo)
-	ret0, _ := ret[0].(session.DraftRevisionChanges)
+	ret0, _ := ret[0].(versions.DraftRevisionChanges)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -254,7 +254,7 @@ func (mr *MockgameSimulatorMockRecorder) ReadState(ctx, id, owner, atMs, of, pat
 }
 
 // Simulate mocks base method.
-func (m *MockgameSimulator) Simulate(ctx context.Context, owner string, script []byte, profile string, manifest session.RuntimeManifest, scenario runtime.Scenario) (runtime.SimulationResult, error) {
+func (m *MockgameSimulator) Simulate(ctx context.Context, owner string, script []byte, profile string, manifest versions.RuntimeManifest, scenario runtime.Scenario) (runtime.SimulationResult, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Simulate", ctx, owner, script, profile, manifest, scenario)
 	ret0, _ := ret[0].(runtime.SimulationResult)

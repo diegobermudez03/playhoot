@@ -33,7 +33,7 @@ type publishRepo interface {
 	CompleteRelease(ctx context.Context, tx *gorm.DB, releaseID uint, languages []byte, at time.Time) (bool, error)
 	AbandonRelease(ctx context.Context, tx *gorm.DB, releaseID uint, reason string, at time.Time) (bool, error)
 	ChangeEditionStatus(ctx context.Context, tx *gorm.DB, editionID uint, from string, to string, publishedAt *time.Time, at time.Time) (bool, error)
-	MarkPublished(ctx context.Context, tx *gorm.DB, game internalrepo.OwnedGame, visibility string, at time.Time) error
+	MarkFirstPublication(ctx context.Context, tx *gorm.DB, game internalrepo.OwnedGame, at time.Time) error
 }
 
 var (
@@ -57,14 +57,12 @@ func releaseEndLabel(outcome string) metrics.LabelValue {
 	return releaseEndOutcomeLabel.Value(outcome)
 }
 
-// publishableVisibilities are the visibilities a Game may be published with.
-var publishableVisibilities = map[game.VisibilityType]bool{game.Public: true, game.Private: true}
-
 // BeginPublication records a release of ownerUUID's Game gameUUID's open
-// edition at revision with visibility, once the card allows it. Idempotent
-// per (game, idempotencyKey); a release still being published is answered as
-// pending, to be completed first.
-func (m *Manager) BeginPublication(ctx context.Context, ownerUUID string, gameUUID string, revision int64, visibility game.VisibilityType, idempotencyKey string) (game.Publication, error) {
+// edition at revision, once the card allows it. A release is the Game's side
+// of finishing a version; it makes nothing public. Idempotent per (game,
+// idempotencyKey); a release still being published is answered as pending,
+// to be completed first.
+func (m *Manager) BeginPublication(ctx context.Context, ownerUUID string, gameUUID string, revision int64, idempotencyKey string) (game.Publication, error) {
 	defer logging.Step(ctx, "gamelifecycle.begin_publication").Close()
 
 	owner, err := uuid.Parse(ownerUUID)
@@ -75,14 +73,11 @@ func (m *Manager) BeginPublication(ctx context.Context, ownerUUID string, gameUU
 	if err != nil {
 		return game.Publication{Outcome: game.PublicationNotFound}, nil
 	}
-	if !publishableVisibilities[visibility] {
-		return game.Publication{}, fmt.Errorf("visibility %q cannot be published", visibility)
-	}
 	if idempotencyKey == "" || revision < 1 {
 		return game.Publication{}, fmt.Errorf("an idempotency key and a revision are required")
 	}
 	started, err := utils.RunInDBTransaction(ctx, m.dbServicer, func(ctx context.Context, tx *gorm.DB) (game.Publication, error) {
-		return m.beginPublicationInTx(ctx, tx, owner, parsedGame.String(), revision, visibility, idempotencyKey)
+		return m.beginPublicationInTx(ctx, tx, owner, parsedGame.String(), revision, idempotencyKey)
 	})
 	if err != nil {
 		return game.Publication{}, err
@@ -92,7 +87,7 @@ func (m *Manager) BeginPublication(ctx context.Context, ownerUUID string, gameUU
 	return started, nil
 }
 
-func (m *Manager) beginPublicationInTx(ctx context.Context, tx *gorm.DB, owner uuid.UUID, gameUUID string, revision int64, visibility game.VisibilityType, idempotencyKey string) (game.Publication, error) {
+func (m *Manager) beginPublicationInTx(ctx context.Context, tx *gorm.DB, owner uuid.UUID, gameUUID string, revision int64, idempotencyKey string) (game.Publication, error) {
 	owned, err := m.ownedGame(ctx, tx, gameUUID, owner)
 	if err != nil || owned == nil {
 		return game.Publication{Outcome: game.PublicationNotFound}, err
@@ -102,7 +97,7 @@ func (m *Manager) beginPublicationInTx(ctx context.Context, tx *gorm.DB, owner u
 		return game.Publication{}, err
 	}
 	if existing != nil {
-		if existing.Visibility != string(visibility) {
+		if existing.Revision != revision {
 			return game.Publication{}, fmt.Errorf("publication key: %w", game.ErrIdempotencyConflict)
 		}
 		release := publicRelease(*existing)
@@ -144,14 +139,14 @@ func (m *Manager) beginPublicationInTx(ctx context.Context, tx *gorm.DB, owner u
 	now := m.now().UTC().Truncate(time.Microsecond)
 	created := internalrepo.NewRelease{
 		UUID: m.newUUID(), GameID: owned.ID, EditionID: open.ID, Sequence: sequence, Revision: revision,
-		Visibility: string(visibility), OwnerUUID: owned.OwnerUUID, IdempotencyKey: idempotencyKey, CreatedAt: now,
+		OwnerUUID: owned.OwnerUUID, IdempotencyKey: idempotencyKey, CreatedAt: now,
 	}
 	if err := m.publishRepo.CreateRelease(ctx, tx, created); err != nil {
 		return game.Publication{}, err
 	}
 	release := game.Release{
 		UUID: created.UUID, GameUUID: owned.UUID, Sequence: sequence, VersionUUID: open.UUID,
-		Revision: revision, Visibility: visibility,
+		Revision: revision,
 	}
 	return game.Publication{Outcome: game.PublicationStarted, Release: &release}, nil
 }
@@ -214,11 +209,10 @@ func (m *Manager) FindPendingPublication(ctx context.Context, ownerUUID string, 
 	})
 }
 
-// CompletePublication ends releaseUUID once Play runs its version: the
-// edition becomes published, the Game published with the release's
-// visibility (its first publication time written once), the release
-// completed with the languages the game is written in, as Play's frozen
-// version has them. Completing it again answers the same.
+// CompletePublication ends releaseUUID once Play froze its version: the
+// edition closes, the Game's first publication time is written once, and the
+// release is completed with the languages the game is written in, as Play's
+// frozen version has them. Completing it again answers the same.
 func (m *Manager) CompletePublication(ctx context.Context, releaseUUID string, languages []string) (game.Release, error) {
 	defer logging.Step(ctx, "gamelifecycle.complete_publication").Close()
 
@@ -278,7 +272,7 @@ func (m *Manager) completeInTx(ctx context.Context, tx *gorm.DB, releaseUUID str
 		monitoring.Alert(ctx, "game release's edition is not open any more")
 		return lifecycleEnd{}, fmt.Errorf("release %s: edition %s is not open", releaseUUID, release.EditionUUID)
 	}
-	if err := m.publishRepo.MarkPublished(ctx, tx, *owned, release.Visibility, now); err != nil {
+	if err := m.publishRepo.MarkFirstPublication(ctx, tx, *owned, now); err != nil {
 		return lifecycleEnd{}, err
 	}
 	if _, err := m.publishRepo.CompleteRelease(ctx, tx, release.ID, languages, now); err != nil {
@@ -336,7 +330,7 @@ func (m *Manager) ownedGame(ctx context.Context, tx *gorm.DB, gameUUID string, o
 func publicRelease(record internalrepo.ReleaseRecord) game.Release {
 	return game.Release{
 		UUID: record.UUID, GameUUID: record.GameUUID, Sequence: record.Sequence, VersionUUID: record.EditionUUID,
-		Revision: record.Revision, Visibility: game.VisibilityType(record.Visibility),
+		Revision: record.Revision,
 		CompletedAt: record.CompletedAt, AbandonedAt: record.AbandonedAt,
 	}
 }

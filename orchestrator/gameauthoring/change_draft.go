@@ -1,13 +1,13 @@
 package gameauthoring
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"fmt"
 
 	"github.com/diegobermudez03/playhoot/game"
 	"github.com/diegobermudez03/playhoot/logging"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 // DraftEdit is a change to a game's version being built: whether Game
@@ -15,15 +15,15 @@ import (
 // decided (Result).
 type DraftEdit struct {
 	Access game.EditableVersionOutcome
-	Result sessionpkg.DraftChangeResult
+	Result versions.DraftChangeResult
 }
 
 // ApplyDraftChanges applies change to the version of gameUUID being built,
 // when Game Management lets userUUID edit it. A key reused with another
-// change returns sessionpkg.ErrIdempotencyConflict.
-func (m *Manager) ApplyDraftChanges(ctx context.Context, userUUID string, gameUUID string, change sessionpkg.DraftChange) (DraftEdit, error) {
+// change returns versions.ErrIdempotencyConflict.
+func (m *Manager) ApplyDraftChanges(ctx context.Context, userUUID string, gameUUID string, change versions.DraftChange) (DraftEdit, error) {
 	defer logging.Step(ctx, "orchestrator.apply_draft_changes").Close()
-	return m.editDraft(ctx, userUUID, gameUUID, func(versionUUID string) (sessionpkg.DraftChangeResult, error) {
+	return m.editDraft(ctx, userUUID, gameUUID, func(versionUUID string) (versions.DraftChangeResult, error) {
 		return m.drafts.ApplyChanges(ctx, versionUUID, change)
 	})
 }
@@ -32,14 +32,14 @@ func (m *Manager) ApplyDraftChanges(ctx context.Context, userUUID string, gameUU
 // being built its newest one, when Game Management lets userUUID edit it.
 func (m *Manager) RestoreDraftRevision(ctx context.Context, userUUID string, gameUUID string, revision int64, baseRevision int64, idempotencyKey string, origin string) (DraftEdit, error) {
 	defer logging.Step(ctx, "orchestrator.restore_draft_revision").Close()
-	return m.editDraft(ctx, userUUID, gameUUID, func(versionUUID string) (sessionpkg.DraftChangeResult, error) {
+	return m.editDraft(ctx, userUUID, gameUUID, func(versionUUID string) (versions.DraftChangeResult, error) {
 		return m.drafts.RestoreRevision(ctx, versionUUID, revision, baseRevision, idempotencyKey, origin)
 	})
 }
 
 // editDraft runs edit on the version Game Management lets userUUID edit. A
 // version Play does not have yet is created, and edit runs once more.
-func (m *Manager) editDraft(ctx context.Context, userUUID string, gameUUID string, edit func(versionUUID string) (sessionpkg.DraftChangeResult, error)) (DraftEdit, error) {
+func (m *Manager) editDraft(ctx context.Context, userUUID string, gameUUID string, edit func(versionUUID string) (versions.DraftChangeResult, error)) (DraftEdit, error) {
 	access, result, err := editVersion(ctx, m, userUUID, gameUUID, edit)
 	if err != nil || access != game.EditableVersionFound {
 		return DraftEdit{Access: access}, err
@@ -66,14 +66,14 @@ func editVersion[T any](ctx context.Context, m *Manager, userUUID string, gameUU
 	}
 
 	result, err := edit(editable.VersionUUID)
-	if errors.Is(err, sessionpkg.ErrDraftNotFound) {
+	if errors.Is(err, versions.ErrDraftNotFound) {
 		if err := m.repairDraft(ctx, gameUUID, editable); err != nil {
 			return "", none, err
 		}
 		result, err = edit(editable.VersionUUID)
 	}
 	if err != nil {
-		if errors.Is(err, sessionpkg.ErrIdempotencyConflict) || errors.Is(err, sessionpkg.ErrUploadsBusy) {
+		if errors.Is(err, versions.ErrIdempotencyConflict) || errors.Is(err, versions.ErrUploadsBusy) {
 			return "", none, err
 		}
 		return "", none, fmt.Errorf("changing the version being built: %s", err)

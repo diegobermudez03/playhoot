@@ -1,6 +1,7 @@
 package games
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"net/http"
@@ -8,7 +9,6 @@ import (
 
 	"github.com/diegobermudez03/playhoot/api/internal/httpx"
 	"github.com/diegobermudez03/playhoot/logging"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 // DiffResponse compares two revisions of a game's version being built: each
@@ -86,7 +86,7 @@ func (h *Handler) ReadDiff(ctx context.Context, userUUID string, rawGameUUID str
 	}
 	if err != nil {
 		logging.LogError(ctx, err)
-		if errors.Is(err, sessionpkg.ErrDraftRevisionNotFound) {
+		if errors.Is(err, versions.ErrDraftRevisionNotFound) {
 			return nil, refuseCoded(http.StatusNotFound, codeRevisionNotFound, "the draft has no such revision")
 		}
 		return nil, refuse(http.StatusInternalServerError, "reading draft diff failed")

@@ -1,6 +1,7 @@
 package gameauthoring
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"testing"
@@ -10,7 +11,6 @@ import (
 
 	"github.com/diegobermudez03/playhoot/game"
 	"github.com/diegobermudez03/playhoot/play/runtime"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 func TestStartPreview(t *testing.T) {
@@ -43,8 +43,8 @@ func TestStartPreview(t *testing.T) {
 		m, deps := newTestManager(t)
 		deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(found, nil).AnyTimes()
 		gomock.InOrder(
-			deps.previews.EXPECT().StartPreview(ctx, testVersionUUID, testUserUUID, int64(0), 1).Return(runtime.StartPreviewResult{}, sessionpkg.ErrDraftNotFound),
-			deps.drafts.EXPECT().CreateDraftVersion(ctx, testGameUUID, testVersionUUID, sessionpkg.DraftStart{}).Return(sessionpkg.DraftVersion{Outcome: sessionpkg.DraftCreated, GameUUID: testGameUUID, VersionUUID: testVersionUUID, Revision: 1}, nil),
+			deps.previews.EXPECT().StartPreview(ctx, testVersionUUID, testUserUUID, int64(0), 1).Return(runtime.StartPreviewResult{}, versions.ErrDraftNotFound),
+			deps.drafts.EXPECT().CreateDraftVersion(ctx, testGameUUID, testVersionUUID, versions.DraftStart{}).Return(versions.DraftVersion{Outcome: versions.DraftCreated, GameUUID: testGameUUID, VersionUUID: testVersionUUID, Revision: 1}, nil),
 			deps.previews.EXPECT().StartPreview(ctx, testVersionUUID, testUserUUID, int64(0), 1).Return(runtime.StartPreviewResult{Outcome: runtime.PreviewBuildNotReady}, nil),
 		)
 

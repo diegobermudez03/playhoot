@@ -102,18 +102,19 @@ func (r *Repo) CompleteCreateSessionRequest(ctx context.Context, tx *gorm.DB, re
 	return nil
 }
 
-// FindCurrentGameVersion returns the version gameUUID currently points to,
-// or nil when the Game is unknown or points to no version.
-func (r *Repo) FindCurrentGameVersion(ctx context.Context, tx *gorm.DB, gameUUID string) (*GameVersion, error) {
+// FindGameVersion returns versionUUID when it is a version of gameUUID, or
+// nil when the Game or the version is unknown or they do not belong
+// together.
+func (r *Repo) FindGameVersion(ctx context.Context, tx *gorm.DB, gameUUID string, versionUUID string) (*GameVersion, error) {
 	var version GameVersion
 	result := tx.WithContext(ctx).Raw(`
 		SELECT v.id, v.status
-		FROM play_games g
-		JOIN play_game_versions v ON v.id = g.current_version_id
-		WHERE g.game_uuid = ?
-	`, gameUUID).Scan(&version)
+		FROM play_game_versions v
+		JOIN play_games g ON g.id = v.game_id
+		WHERE g.game_uuid = ? AND v.uuid = ?
+	`, gameUUID, versionUUID).Scan(&version)
 	if result.Error != nil {
-		return nil, fmt.Errorf("finding current game version: %s", result.Error)
+		return nil, fmt.Errorf("finding the game version to pin: %s", result.Error)
 	}
 	if result.RowsAffected == 0 {
 		return nil, nil

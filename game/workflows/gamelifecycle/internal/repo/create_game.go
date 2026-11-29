@@ -25,7 +25,6 @@ type NewGame struct {
 	UUID       string
 	OwnerUUID  string
 	Name       string
-	Visibility string
 	CreatedAt  time.Time
 }
 
@@ -52,7 +51,6 @@ type gameRow struct {
 	Name        string
 	Description string
 	OwnerUUID   string
-	Visibility  string
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 }
@@ -64,7 +62,6 @@ type gameHistoryRow struct {
 	GameID      uint
 	Name        *string
 	Description *string
-	Visibility  *string
 	IsPublished *bool
 	CreatedAt   time.Time
 }
@@ -145,7 +142,6 @@ func (r *Repo) CreateGame(ctx context.Context, tx *gorm.DB, game NewGame) (uint,
 		UUID:       game.UUID,
 		Name:       game.Name,
 		OwnerUUID:  game.OwnerUUID,
-		Visibility: game.Visibility,
 		CreatedAt:  game.CreatedAt,
 		UpdatedAt:  game.CreatedAt,
 	}
@@ -157,7 +153,6 @@ func (r *Repo) CreateGame(ctx context.Context, tx *gorm.DB, game NewGame) (uint,
 		GameID:      row.ID,
 		Name:        &row.Name,
 		Description: &empty,
-		Visibility:  &row.Visibility,
 		IsPublished: &unpublished,
 		CreatedAt:   game.CreatedAt,
 	}

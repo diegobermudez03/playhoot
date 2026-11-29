@@ -118,19 +118,19 @@ func (mr *MockcreateSessionRepoMockRecorder) CreateSession(ctx, tx, gameVersionI
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateSession", reflect.TypeOf((*MockcreateSessionRepo)(nil).CreateSession), ctx, tx, gameVersionID, createdByUserUUID, status, lobbyExpiresAt, expiresAt, createdAt)
 }
 
-// FindCurrentGameVersion mocks base method.
-func (m *MockcreateSessionRepo) FindCurrentGameVersion(ctx context.Context, tx *gorm.DB, gameUUID string) (*repo.GameVersion, error) {
+// FindGameVersion mocks base method.
+func (m *MockcreateSessionRepo) FindGameVersion(ctx context.Context, tx *gorm.DB, gameUUID, versionUUID string) (*repo.GameVersion, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "FindCurrentGameVersion", ctx, tx, gameUUID)
+	ret := m.ctrl.Call(m, "FindGameVersion", ctx, tx, gameUUID, versionUUID)
 	ret0, _ := ret[0].(*repo.GameVersion)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// FindCurrentGameVersion indicates an expected call of FindCurrentGameVersion.
-func (mr *MockcreateSessionRepoMockRecorder) FindCurrentGameVersion(ctx, tx, gameUUID any) *gomock.Call {
+// FindGameVersion indicates an expected call of FindGameVersion.
+func (mr *MockcreateSessionRepoMockRecorder) FindGameVersion(ctx, tx, gameUUID, versionUUID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindCurrentGameVersion", reflect.TypeOf((*MockcreateSessionRepo)(nil).FindCurrentGameVersion), ctx, tx, gameUUID)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindGameVersion", reflect.TypeOf((*MockcreateSessionRepo)(nil).FindGameVersion), ctx, tx, gameUUID, versionUUID)
 }
 
 // FindSessionWithJoinCode mocks base method.

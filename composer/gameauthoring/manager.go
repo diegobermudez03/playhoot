@@ -4,6 +4,7 @@
 package gameauthoring
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"fmt"
@@ -16,7 +17,6 @@ import (
 	"github.com/diegobermudez03/playhoot/logging"
 	"github.com/diegobermudez03/playhoot/monitoring"
 	"github.com/diegobermudez03/playhoot/play/runtime"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 //go:generate mockgen -package=gameauthoring -destination=manager_mock_test.go . editableVersionFinder,draftReader,resourceLinkReader,gameSimulator,cardReader,templateFinder,templateCatalog
@@ -29,18 +29,18 @@ type editableVersionFinder interface {
 
 // draftReader is Play's reads of a version being built.
 type draftReader interface {
-	ReadDraft(ctx context.Context, versionUUID string, revision int64, withContent bool) (sessionpkg.DraftSnapshot, error)
-	ListRevisions(ctx context.Context, versionUUID string, before int64, limit int) ([]sessionpkg.DraftRevision, error)
-	RevisionChanges(ctx context.Context, versionUUID string, since int64, upTo int64) (sessionpkg.DraftRevisionChanges, error)
-	DiffRevisions(ctx context.Context, versionUUID string, from int64, to int64, onlyPath string) (sessionpkg.DraftRevisionDiff, error)
-	ReadBuild(ctx context.Context, versionUUID string, revision int64, wait time.Duration) (sessionpkg.DraftBuild, error)
-	LoadBuiltRevision(ctx context.Context, versionUUID string, revision int64) (sessionpkg.BuiltRevision, error)
+	ReadDraft(ctx context.Context, versionUUID string, revision int64, withContent bool) (versions.DraftSnapshot, error)
+	ListRevisions(ctx context.Context, versionUUID string, before int64, limit int) ([]versions.DraftRevision, error)
+	RevisionChanges(ctx context.Context, versionUUID string, since int64, upTo int64) (versions.DraftRevisionChanges, error)
+	DiffRevisions(ctx context.Context, versionUUID string, from int64, to int64, onlyPath string) (versions.DraftRevisionDiff, error)
+	ReadBuild(ctx context.Context, versionUUID string, revision int64, wait time.Duration) (versions.DraftBuild, error)
+	LoadBuiltRevision(ctx context.Context, versionUUID string, revision int64) (versions.BuiltRevision, error)
 }
 
 // gameSimulator is the Runtime's simulation of a scenario on a game's
 // backend script.
 type gameSimulator interface {
-	Simulate(ctx context.Context, owner string, script []byte, profile string, manifest sessionpkg.RuntimeManifest, scenario runtime.Scenario) (runtime.SimulationResult, error)
+	Simulate(ctx context.Context, owner string, script []byte, profile string, manifest versions.RuntimeManifest, scenario runtime.Scenario) (runtime.SimulationResult, error)
 	ReadState(ctx context.Context, id string, owner string, atMs *int64, of string, path string) (runtime.SimulationStateRead, error)
 }
 
@@ -64,13 +64,15 @@ type Manager struct {
 	cards     cardReader
 	templates templateFinder
 	catalog   templateCatalog
+	owners    gameOwnershipChecker
+	versions  versionLister
 }
 
 // New constructs a Manager from Game Management's edit authorization, Play's
-// version being built, Identity's links an AI uses for a game and the
-// Runtime's simulation.
-func New(editions editableVersionFinder, drafts draftReader, links resourceLinkReader, simulator gameSimulator, cards cardReader, templates templateFinder, catalog templateCatalog) *Manager {
-	return &Manager{editions: editions, drafts: drafts, links: links, simulator: simulator, cards: cards, templates: templates, catalog: catalog}
+// version being built and its version history, Identity's links an AI uses
+// for a game and the Runtime's simulation.
+func New(editions editableVersionFinder, drafts draftReader, links resourceLinkReader, simulator gameSimulator, cards cardReader, templates templateFinder, catalog templateCatalog, owners gameOwnershipChecker, versionHistory versionLister) *Manager {
+	return &Manager{editions: editions, drafts: drafts, links: links, simulator: simulator, cards: cards, templates: templates, catalog: catalog, owners: owners, versions: versionHistory}
 }
 
 // AILinkStatusRead is whether a game has a live link for an AI, set only
@@ -102,7 +104,7 @@ func (m *Manager) AILinkStatus(ctx context.Context, userUUID string, gameUUID st
 type DraftRead struct {
 	Access   game.EditableVersionOutcome
 	Missing  bool
-	Snapshot sessionpkg.DraftSnapshot
+	Snapshot versions.DraftSnapshot
 	// GameName is the name on the game's card.
 	GameName string
 }
@@ -112,12 +114,12 @@ type DraftRead struct {
 type DraftRevisions struct {
 	Access    game.EditableVersionOutcome
 	Missing   bool
-	Revisions []sessionpkg.DraftRevision
+	Revisions []versions.DraftRevision
 }
 
 // ReadDraft reads revision (0: the current one) of the version of gameUUID
 // being built, with file contents when withContent. A revision past the
-// current one returns sessionpkg.ErrDraftRevisionNotFound.
+// current one returns versions.ErrDraftRevisionNotFound.
 func (m *Manager) ReadDraft(ctx context.Context, userUUID string, gameUUID string, revision int64, withContent bool) (DraftRead, error) {
 	defer logging.Step(ctx, "composer.read_draft").Close()
 
@@ -126,12 +128,12 @@ func (m *Manager) ReadDraft(ctx context.Context, userUUID string, gameUUID strin
 		return DraftRead{Access: editable.Outcome}, err
 	}
 	snapshot, err := m.drafts.ReadDraft(ctx, editable.VersionUUID, revision, withContent)
-	if errors.Is(err, sessionpkg.ErrDraftNotFound) {
+	if errors.Is(err, versions.ErrDraftNotFound) {
 		logging.LogFields(ctx, logging.Field("draft_missing", true))
 		return DraftRead{Access: editable.Outcome, Missing: true}, nil
 	}
 	if err != nil {
-		if errors.Is(err, sessionpkg.ErrDraftRevisionNotFound) {
+		if errors.Is(err, versions.ErrDraftRevisionNotFound) {
 			return DraftRead{}, err
 		}
 		return DraftRead{}, fmt.Errorf("reading the version being built: %s", err)
@@ -154,7 +156,7 @@ func (m *Manager) ListDraftRevisions(ctx context.Context, userUUID string, gameU
 		return DraftRevisions{Access: editable.Outcome}, err
 	}
 	revisions, err := m.drafts.ListRevisions(ctx, editable.VersionUUID, before, limit)
-	if errors.Is(err, sessionpkg.ErrDraftNotFound) {
+	if errors.Is(err, versions.ErrDraftNotFound) {
 		logging.LogFields(ctx, logging.Field("draft_missing", true))
 		return DraftRevisions{Access: editable.Outcome, Missing: true}, nil
 	}
@@ -169,13 +171,13 @@ func (m *Manager) ListDraftRevisions(ctx context.Context, userUUID string, gameU
 type DraftChanges struct {
 	Access  game.EditableVersionOutcome
 	Missing bool
-	Changes sessionpkg.DraftRevisionChanges
+	Changes versions.DraftRevisionChanges
 }
 
 // ReadDraftChanges reads the files of revision upTo (0: the current one) of
 // the version of gameUUID being built and what changed since revision since
 // (0: since the beginning). A revision it lacks returns
-// sessionpkg.ErrDraftRevisionNotFound.
+// versions.ErrDraftRevisionNotFound.
 func (m *Manager) ReadDraftChanges(ctx context.Context, userUUID string, gameUUID string, since int64, upTo int64) (DraftChanges, error) {
 	defer logging.Step(ctx, "composer.read_draft_changes").Close()
 
@@ -184,12 +186,12 @@ func (m *Manager) ReadDraftChanges(ctx context.Context, userUUID string, gameUUI
 		return DraftChanges{Access: editable.Outcome}, err
 	}
 	changes, err := m.drafts.RevisionChanges(ctx, editable.VersionUUID, since, upTo)
-	if errors.Is(err, sessionpkg.ErrDraftNotFound) {
+	if errors.Is(err, versions.ErrDraftNotFound) {
 		logging.LogFields(ctx, logging.Field("draft_missing", true))
 		return DraftChanges{Access: editable.Outcome, Missing: true}, nil
 	}
 	if err != nil {
-		if errors.Is(err, sessionpkg.ErrDraftRevisionNotFound) {
+		if errors.Is(err, versions.ErrDraftRevisionNotFound) {
 			return DraftChanges{}, err
 		}
 		return DraftChanges{}, fmt.Errorf("reading the changes of the version being built: %s", err)
@@ -202,13 +204,13 @@ func (m *Manager) ReadDraftChanges(ctx context.Context, userUUID string, gameUUI
 type DraftDiff struct {
 	Access  game.EditableVersionOutcome
 	Missing bool
-	Diff    sessionpkg.DraftRevisionDiff
+	Diff    versions.DraftRevisionDiff
 }
 
 // ReadDraftDiff compares revision from (0: the empty project) with revision
 // to (0: the current one) of the version of gameUUID being built, only
 // onlyPath when set. A revision it lacks returns
-// sessionpkg.ErrDraftRevisionNotFound.
+// versions.ErrDraftRevisionNotFound.
 func (m *Manager) ReadDraftDiff(ctx context.Context, userUUID string, gameUUID string, from int64, to int64, onlyPath string) (DraftDiff, error) {
 	defer logging.Step(ctx, "composer.read_draft_diff").Close()
 
@@ -217,12 +219,12 @@ func (m *Manager) ReadDraftDiff(ctx context.Context, userUUID string, gameUUID s
 		return DraftDiff{Access: editable.Outcome}, err
 	}
 	diff, err := m.drafts.DiffRevisions(ctx, editable.VersionUUID, from, to, onlyPath)
-	if errors.Is(err, sessionpkg.ErrDraftNotFound) {
+	if errors.Is(err, versions.ErrDraftNotFound) {
 		logging.LogFields(ctx, logging.Field("draft_missing", true))
 		return DraftDiff{Access: editable.Outcome, Missing: true}, nil
 	}
 	if err != nil {
-		if errors.Is(err, sessionpkg.ErrDraftRevisionNotFound) {
+		if errors.Is(err, versions.ErrDraftRevisionNotFound) {
 			return DraftDiff{}, err
 		}
 		return DraftDiff{}, fmt.Errorf("comparing revisions of the version being built: %s", err)
@@ -235,12 +237,12 @@ func (m *Manager) ReadDraftDiff(ctx context.Context, userUUID string, gameUUID s
 type DraftBuildRead struct {
 	Access  game.EditableVersionOutcome
 	Missing bool
-	Build   sessionpkg.DraftBuild
+	Build   versions.DraftBuild
 }
 
 // ReadDraftBuild reads the build of revision (0: the current one) of the
 // version of gameUUID being built, waiting up to wait for it to end. A
-// revision without a build returns sessionpkg.ErrDraftBuildNotFound.
+// revision without a build returns versions.ErrDraftBuildNotFound.
 func (m *Manager) ReadDraftBuild(ctx context.Context, userUUID string, gameUUID string, revision int64, wait time.Duration) (DraftBuildRead, error) {
 	defer logging.Step(ctx, "composer.read_draft_build").Close()
 
@@ -249,12 +251,12 @@ func (m *Manager) ReadDraftBuild(ctx context.Context, userUUID string, gameUUID 
 		return DraftBuildRead{Access: editable.Outcome}, err
 	}
 	read, err := m.drafts.ReadBuild(ctx, editable.VersionUUID, revision, wait)
-	if errors.Is(err, sessionpkg.ErrDraftNotFound) {
+	if errors.Is(err, versions.ErrDraftNotFound) {
 		logging.LogFields(ctx, logging.Field("draft_missing", true))
 		return DraftBuildRead{Access: editable.Outcome, Missing: true}, nil
 	}
 	if err != nil {
-		if errors.Is(err, sessionpkg.ErrDraftBuildNotFound) {
+		if errors.Is(err, versions.ErrDraftBuildNotFound) {
 			return DraftBuildRead{}, err
 		}
 		return DraftBuildRead{}, fmt.Errorf("reading the build of the version being built: %s", err)
@@ -269,7 +271,7 @@ type DraftSimulation struct {
 	Access      game.EditableVersionOutcome
 	Missing     bool
 	Revision    int64
-	BuildStatus sessionpkg.DraftBuildStatus
+	BuildStatus versions.DraftBuildStatus
 	Ready       bool
 	// ToolchainVersion is the toolchain that built the revision, when known.
 	ToolchainVersion string
@@ -278,7 +280,7 @@ type DraftSimulation struct {
 
 // SimulateDraft plays scenario on the build of revision (0: the current one)
 // of the version of gameUUID being built. A revision without a build returns
-// sessionpkg.ErrDraftBuildNotFound; one whose build did not succeed is not
+// versions.ErrDraftBuildNotFound; one whose build did not succeed is not
 // Ready.
 func (m *Manager) SimulateDraft(ctx context.Context, userUUID string, gameUUID string, revision int64, scenario runtime.Scenario) (DraftSimulation, error) {
 	defer logging.Step(ctx, "composer.simulate_draft").Close()
@@ -288,12 +290,12 @@ func (m *Manager) SimulateDraft(ctx context.Context, userUUID string, gameUUID s
 		return DraftSimulation{Access: editable.Outcome}, err
 	}
 	built, err := m.drafts.LoadBuiltRevision(ctx, editable.VersionUUID, revision)
-	if errors.Is(err, sessionpkg.ErrDraftNotFound) {
+	if errors.Is(err, versions.ErrDraftNotFound) {
 		logging.LogFields(ctx, logging.Field("draft_missing", true))
 		return DraftSimulation{Access: editable.Outcome, Missing: true}, nil
 	}
 	if err != nil {
-		if errors.Is(err, sessionpkg.ErrDraftBuildNotFound) {
+		if errors.Is(err, versions.ErrDraftBuildNotFound) {
 			return DraftSimulation{}, err
 		}
 		return DraftSimulation{}, fmt.Errorf("loading the build to simulate: %s", err)
@@ -310,7 +312,7 @@ func (m *Manager) SimulateDraft(ctx context.Context, userUUID string, gameUUID s
 }
 
 // simulate plays scenario on built, keeping the result for the version.
-func (m *Manager) simulate(ctx context.Context, versionUUID string, built sessionpkg.BuiltRevision, scenario runtime.Scenario) (runtime.SimulationResult, error) {
+func (m *Manager) simulate(ctx context.Context, versionUUID string, built versions.BuiltRevision, scenario runtime.Scenario) (runtime.SimulationResult, error) {
 	result, err := m.simulator.Simulate(ctx, versionUUID, built.Script, built.ScriptProfile, built.Manifest, scenario)
 	if err != nil {
 		if errors.Is(err, runtime.ErrSimulationsBusy) {
@@ -342,7 +344,7 @@ type DraftSavedSimulations struct {
 	Access           game.EditableVersionOutcome
 	Missing          bool
 	Revision         int64
-	BuildStatus      sessionpkg.DraftBuildStatus
+	BuildStatus      versions.DraftBuildStatus
 	Ready            bool
 	ToolchainVersion string
 	NotFound         bool
@@ -362,12 +364,12 @@ func (m *Manager) SimulateSavedScenarios(ctx context.Context, userUUID string, g
 		return DraftSavedSimulations{Access: editable.Outcome}, err
 	}
 	built, err := m.drafts.LoadBuiltRevision(ctx, editable.VersionUUID, revision)
-	if errors.Is(err, sessionpkg.ErrDraftNotFound) {
+	if errors.Is(err, versions.ErrDraftNotFound) {
 		logging.LogFields(ctx, logging.Field("draft_missing", true))
 		return DraftSavedSimulations{Access: editable.Outcome, Missing: true}, nil
 	}
 	if err != nil {
-		if errors.Is(err, sessionpkg.ErrDraftBuildNotFound) {
+		if errors.Is(err, versions.ErrDraftBuildNotFound) {
 			return DraftSavedSimulations{}, err
 		}
 		return DraftSavedSimulations{}, fmt.Errorf("loading the build to simulate: %s", err)
@@ -415,7 +417,7 @@ func (m *Manager) SimulateSavedScenarios(ctx context.Context, userUUID string, g
 
 // savedScenarios are the contents of the scenario files among files, by
 // path.
-func savedScenarios(files []sessionpkg.DraftFile) map[string]string {
+func savedScenarios(files []versions.DraftFile) map[string]string {
 	saved := map[string]string{}
 	for _, file := range files {
 		if strings.HasPrefix(file.Path, "scenarios/") && strings.HasSuffix(file.Path, ".json") && file.Content != nil {

@@ -16,10 +16,10 @@ PH.domain({
 PH.flow({
   id: 'create-session', status: 'implemented',
   name: 'Create session',
-  summary: 'Resolves which version the caller plays, then creates a Session in lobby pinned to it with a join code. H4 (T-401) replaces the old playability check: the owner plays their chosen version, anyone else the offered approved one (D-045). Session, player and room quotas stay H5\'s (GAPS).',
+  summary: 'Resolves which version the caller plays, then creates a Session in lobby pinned to it with a join code: the owner plays their chosen version, anyone else the public one (D-045). Session, player and room quotas stay H5\'s (GAPS).',
   coordinator: 'orchestrator', effect: 'write',
   steps: [
-    { n: 1, domain: 'game', operation: 'game.resolve-playable-version', when: 'always (H4, T-401; today the flow checks playability and play resolves the current version itself)', onFailure: 'Stop: game_unavailable, not available (no offering for a non-owner), or blocked/deleted refusals.' },
+    { n: 1, domain: 'game', operation: 'game.resolve-playable-version', when: 'always', onFailure: 'Stop with game_unavailable: unknown, deleted, no version chosen, or not public for a non-owner — deliberately not told apart.' },
     { n: 2, domain: 'play.session', operation: 'play.session.create-session', when: 'a version was resolved; it is passed in and pinned', onFailure: 'Return its outcome: active_session_limit, game_unavailable or idempotency conflict.' }
   ],
   persistence: 'none',
@@ -86,26 +86,9 @@ PH.flow({
 });
 
 PH.flow({
-  id: 'publish-game', status: 'implemented', coordinator: 'orchestrator', effect: 'write',
-  name: 'Publish game (retired by H4)',
-  summary: 'Publishes the owner\'s open edition: freezes the draft and marks the game published. There is no review step today. H4 (T-401/T-402) retires this flow: finishing a version (finalize-version) and making a game public (request-publication + review) become separate acts, as P04§1,§4 require.',
-  steps: [
-    { n: 1, domain: 'game', operation: 'game.find-editable-version', when: 'always', onFailure: 'Stop with not_found or not_editable.' },
-    { n: 2, domain: 'play.versions', operation: 'play.versions.read-draft', when: 'always (CheckPublication)', onFailure: 'Stop with the publication blocker (missing build, missing assets, revision changed).' },
-    { n: 3, domain: 'game', operation: 'game.game-lifecycle', when: 'the draft is publishable (BeginPublication)', onFailure: 'Stop with name_required or a pending-release conflict.' },
-    { n: 4, domain: 'play.versions', operation: 'play.versions.freeze-version', when: 'always', onFailure: 'Abandon the release in Game (AbandonPublication) if Play rejects it.' },
-    { n: 5, domain: 'game', operation: 'game.game-lifecycle', when: 'the version froze', onFailure: 'n/a (CompletePublication).' }
-  ],
-  persistence: 'none',
-  idempotency: 'A pending release is resumed on retry instead of starting another; best-effort cleanup of unused objects runs after a successful publish.',
-  compensation: 'A Play rejection after the release is opened in Game abandons that release (AbandonPublication) instead of leaving it pending.',
-  sources: ['P04§4']
-});
-
-PH.flow({
   id: 'open-edition', status: 'implemented', coordinator: 'orchestrator', effect: 'write',
   name: 'Open new edition',
-  summary: 'Opens a new editable draft of an already-published game, from its current version.',
+  summary: 'Opens a new editable draft of a game whose last version is finished, from that version.',
   steps: [
     { n: 1, domain: 'game', operation: 'game.game-lifecycle', when: 'always (OpenEdition)', onFailure: 'Stop if there is already an open edition or a pending release.' },
     { n: 2, domain: 'play.versions', operation: 'play.versions.create-draft-version', when: 'the edition opened', onFailure: 'Retry with the same key completes the missing step.' }

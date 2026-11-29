@@ -1,6 +1,7 @@
 package liveconnection
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"testing"
@@ -37,7 +38,7 @@ func TestAttachAdmin(t *testing.T) {
 	)
 	ctx := context.Background()
 	loadsManifest := func(deps dependencies) {
-		deps.manifests.EXPECT().LoadRuntimeManifest(ctx, sessionUUID).Return(sessionpkg.RuntimeManifest{MinPlayers: 1, MaxPlayers: 8}, nil)
+		deps.manifests.EXPECT().LoadRuntimeManifest(ctx, sessionUUID).Return(versions.RuntimeManifest{MinPlayers: 1, MaxPlayers: 8}, nil)
 	}
 
 	tests := map[string]func(t *testing.T, deps dependencies) test{
@@ -52,8 +53,8 @@ func TestAttachAdmin(t *testing.T) {
 		},
 		"admins_are_not_checked_for_a_device": func(t *testing.T, deps dependencies) test {
 			deps.sessions.EXPECT().EligibleToJoinAsAdmin(ctx, sessionUUID, creatorUUID).Return(sessionpkg.AdminJoinEligible, nil)
-			deps.manifests.EXPECT().LoadRuntimeManifest(ctx, sessionUUID).Return(sessionpkg.RuntimeManifest{MinPlayers: 1, MaxPlayers: 8,
-				InputRequirements: sessionpkg.RuntimeInputRequirements{Devices: "mobile", UsesPointerPress: true}}, nil)
+			deps.manifests.EXPECT().LoadRuntimeManifest(ctx, sessionUUID).Return(versions.RuntimeManifest{MinPlayers: 1, MaxPlayers: 8,
+				InputRequirements: versions.RuntimeInputRequirements{Devices: "mobile", UsesPointerPress: true}}, nil)
 			return test{
 				ownerEpoch:          1,
 				expectedOutcome:     runtime.AttachAccepted,
@@ -114,7 +115,7 @@ func TestAttachAdmin(t *testing.T) {
 		},
 		"loading_the_manifest_fails": func(t *testing.T, deps dependencies) test {
 			deps.sessions.EXPECT().EligibleToJoinAsAdmin(ctx, sessionUUID, creatorUUID).Return(sessionpkg.AdminJoinEligible, nil)
-			deps.manifests.EXPECT().LoadRuntimeManifest(ctx, sessionUUID).Return(sessionpkg.RuntimeManifest{}, errors.New("database down"))
+			deps.manifests.EXPECT().LoadRuntimeManifest(ctx, sessionUUID).Return(versions.RuntimeManifest{}, errors.New("database down"))
 			return test{ownerEpoch: 1, expectedErr: true}
 		},
 		"eligibility_check_fails": func(t *testing.T, deps dependencies) test {

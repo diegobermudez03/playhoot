@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/diegobermudez03/playhoot/play/session/internal/business/endcause"
-	"github.com/diegobermudez03/playhoot/play/session/internal/business/sessionstatus"
+	"github.com/diegobermudez03/playhoot/play/internal/business/sessionstatus"
 )
 
 // Session is what reconciliation knows about a Session.

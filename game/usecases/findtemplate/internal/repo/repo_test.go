@@ -24,7 +24,6 @@ type seededGame struct {
 	Name             string
 	Description      string
 	OwnerUUID        string
-	Visibility       string
 	PublishedAt      *time.Time
 	DeletedAt        *time.Time
 	TemplateAllowed  bool
@@ -46,7 +45,7 @@ func (seededEdition) TableName() string { return "game_editions" }
 func seed(t *testing.T, db *gorm.DB, published bool, allowed bool, deleted bool) (string, string) {
 	t.Helper()
 	now := time.Now().UTC()
-	row := seededGame{UUID: uuid.NewString(), Name: "Quiz", Description: "A quiz", OwnerUUID: uuid.NewString(), Visibility: "public", TemplateAllowed: allowed, TemplateFeatured: true}
+	row := seededGame{UUID: uuid.NewString(), Name: "Quiz", Description: "A quiz", OwnerUUID: uuid.NewString(), TemplateAllowed: allowed, TemplateFeatured: true}
 	if published {
 		row.PublishedAt = &now
 	}

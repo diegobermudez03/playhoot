@@ -14,8 +14,8 @@ import (
 	"gorm.io/gorm"
 
 	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
-	"github.com/diegobermudez03/playhoot/play/session/internal/objectstore"
-	"github.com/diegobermudez03/playhoot/play/session/internal/testdb"
+	"github.com/diegobermudez03/playhoot/play/internal/objectstore"
+	"github.com/diegobermudez03/playhoot/play/internal/testdb"
 )
 
 // Integration tests run CreateSession end to end against the shared disposable
@@ -23,9 +23,8 @@ import (
 // random user, Games and join codes so cases never see each other's rows.
 
 type integrationGame struct {
-	ID               uint
-	GameUUID         string
-	CurrentVersionID *uint
+	ID       uint
+	GameUUID string
 }
 
 func (integrationGame) TableName() string { return "play_games" }
@@ -70,26 +69,27 @@ type integrationRequest struct {
 	SessionID      *uint
 }
 
-// seedIntegrationGame creates a Game. With a status it also gets a version in
-// that status set as its current version; with an empty status it has none.
-func seedIntegrationGame(t *testing.T, db *gorm.DB, status string) (string, uint) {
+// seedIntegrationGame creates a Game. With a status it also gets a version
+// in that status, which the caller hands to CreateSession the way the
+// orchestrator does; with an empty status it has none, and the version uuid
+// answered names nothing.
+func seedIntegrationGame(t *testing.T, db *gorm.DB, status string) (string, string, uint) {
 	t.Helper()
 	game := integrationGame{GameUUID: uuid.NewString()}
 	require.NoError(t, db.Create(&game).Error)
 	if status == "" {
-		return game.GameUUID, 0
+		return game.GameUUID, uuid.NewString(), 0
 	}
 	version := integrationGameVersion{ScriptProfile: testScriptProfile, UUID: uuid.NewString(), GameID: game.ID, Status: status, Manifest: `{"schema_version":1,"players":{"min":1,"max":8}}`}
 	require.NoError(t, db.Create(&version).Error)
-	require.NoError(t, db.Exec(`UPDATE play_games SET current_version_id = ? WHERE id = ?`, version.ID, game.ID).Error)
-	return game.GameUUID, version.ID
+	return game.GameUUID, version.UUID, version.ID
 }
 
 // seedJoinCodeHolder creates another Session holding code as an active join
 // code expiring at expiresAt, and returns that Session's id.
 func seedJoinCodeHolder(t *testing.T, db *gorm.DB, code string, expiresAt time.Time) uint {
 	t.Helper()
-	_, versionID := seedIntegrationGame(t, db, "EXECUTABLE")
+	_, _, versionID := seedIntegrationGame(t, db, "EXECUTABLE")
 	holder := integrationSession{
 		UUID:              uuid.NewString(),
 		GameVersionID:     versionID,
@@ -149,6 +149,7 @@ func TestCreateSessionIntegration(t *testing.T) {
 	type test struct {
 		userUUID       string
 		gameUUID       string
+		versionUUID    string
 		idempotencyKey string
 		joinCodes      []string
 
@@ -205,43 +206,43 @@ func TestCreateSessionIntegration(t *testing.T) {
 	tests := map[string]func(t *testing.T, db *gorm.DB, manager *Manager) test{
 		"session_created": func(t *testing.T, db *gorm.DB, manager *Manager) test {
 			userUUID, code := uuid.NewString(), integrationCode()
-			gameUUID, versionID := seedIntegrationGame(t, db, "EXECUTABLE")
+			gameUUID, versionUUID, versionID := seedIntegrationGame(t, db, "EXECUTABLE")
 			return test{
-				userUUID: userUUID, gameUUID: gameUUID, idempotencyKey: "key-1", joinCodes: []string{code},
+				userUUID: userUUID, gameUUID: gameUUID, versionUUID: versionUUID, idempotencyKey: "key-1", joinCodes: []string{code},
 				expectedResult: created(code),
 				assertDB:       assertCreated(db, userUUID, gameUUID, versionID, code),
 			}
 		},
 		"game_uuid_in_upper_case_is_the_same_game": func(t *testing.T, db *gorm.DB, manager *Manager) test {
 			userUUID, code := uuid.NewString(), integrationCode()
-			gameUUID, versionID := seedIntegrationGame(t, db, "EXECUTABLE")
+			gameUUID, versionUUID, versionID := seedIntegrationGame(t, db, "EXECUTABLE")
 			return test{
-				userUUID: userUUID, gameUUID: strings.ToUpper(gameUUID), idempotencyKey: "key-1", joinCodes: []string{code},
+				userUUID: userUUID, gameUUID: strings.ToUpper(gameUUID), versionUUID: versionUUID, idempotencyKey: "key-1", joinCodes: []string{code},
 				expectedResult: created(code),
 				assertDB:       assertCreated(db, userUUID, gameUUID, versionID, code),
 			}
 		},
 		"retry_with_same_key_replays_the_created_session": func(t *testing.T, db *gorm.DB, manager *Manager) test {
 			userUUID, code := uuid.NewString(), integrationCode()
-			gameUUID, versionID := seedIntegrationGame(t, db, "EXECUTABLE")
+			gameUUID, versionUUID, versionID := seedIntegrationGame(t, db, "EXECUTABLE")
 			manager.newJoinCode = func() (string, error) { return code, nil }
-			_, err := manager.CreateSession(context.Background(), userUUID, gameUUID, "key-1")
+			_, err := manager.CreateSession(context.Background(), userUUID, gameUUID, versionUUID, "key-1")
 			require.NoError(t, err)
 			return test{
-				userUUID: userUUID, gameUUID: gameUUID, idempotencyKey: "key-1",
+				userUUID: userUUID, gameUUID: gameUUID, versionUUID: versionUUID, idempotencyKey: "key-1",
 				expectedResult: created(code),
 				assertDB:       assertCreated(db, userUUID, gameUUID, versionID, code),
 			}
 		},
 		"same_key_for_another_game_is_a_conflict": func(t *testing.T, db *gorm.DB, manager *Manager) test {
 			userUUID, code := uuid.NewString(), integrationCode()
-			gameUUID, versionID := seedIntegrationGame(t, db, "EXECUTABLE")
-			otherGameUUID, _ := seedIntegrationGame(t, db, "EXECUTABLE")
+			gameUUID, versionUUID, versionID := seedIntegrationGame(t, db, "EXECUTABLE")
+			otherGameUUID, otherVersionUUID, _ := seedIntegrationGame(t, db, "EXECUTABLE")
 			manager.newJoinCode = func() (string, error) { return code, nil }
-			_, err := manager.CreateSession(context.Background(), userUUID, gameUUID, "key-1")
+			_, err := manager.CreateSession(context.Background(), userUUID, gameUUID, versionUUID, "key-1")
 			require.NoError(t, err)
 			return test{
-				userUUID: userUUID, gameUUID: otherGameUUID, idempotencyKey: "key-1",
+				userUUID: userUUID, gameUUID: otherGameUUID, versionUUID: otherVersionUUID, idempotencyKey: "key-1",
 				expectErr: true, expectedErrorIs: sessionpkg.ErrIdempotencyConflict,
 				assertDB: assertCreated(db, userUUID, gameUUID, versionID, code),
 			}
@@ -249,12 +250,12 @@ func TestCreateSessionIntegration(t *testing.T) {
 		"same_user_with_new_key_creates_another_session": func(t *testing.T, db *gorm.DB, manager *Manager) test {
 			manager.maxActiveSessionsPerCreator = 2
 			userUUID, firstCode, secondCode := uuid.NewString(), integrationCode(), integrationCode()
-			gameUUID, versionID := seedIntegrationGame(t, db, "EXECUTABLE")
+			gameUUID, versionUUID, versionID := seedIntegrationGame(t, db, "EXECUTABLE")
 			manager.newJoinCode = func() (string, error) { return firstCode, nil }
-			_, err := manager.CreateSession(context.Background(), userUUID, gameUUID, "key-0")
+			_, err := manager.CreateSession(context.Background(), userUUID, gameUUID, versionUUID, "key-0")
 			require.NoError(t, err)
 			return test{
-				userUUID: userUUID, gameUUID: gameUUID, idempotencyKey: "key-1", joinCodes: []string{secondCode},
+				userUUID: userUUID, gameUUID: gameUUID, versionUUID: versionUUID, idempotencyKey: "key-1", joinCodes: []string{secondCode},
 				expectedResult: func(sessions []integrationSession) sessionpkg.CreateSessionResult {
 					return sessionpkg.CreateSessionResult{Outcome: sessionpkg.CreateSessionCreated, SessionUUID: sessions[1].UUID, JoinCode: secondCode, ExpiresAt: lobbyExpiresAt}
 				},
@@ -270,11 +271,11 @@ func TestCreateSessionIntegration(t *testing.T) {
 				},
 			}
 		},
-		"game_without_current_version_is_unavailable": func(t *testing.T, db *gorm.DB, manager *Manager) test {
+		"a_game_with_no_such_version_is_unavailable": func(t *testing.T, db *gorm.DB, manager *Manager) test {
 			userUUID := uuid.NewString()
-			gameUUID, _ := seedIntegrationGame(t, db, "")
+			gameUUID, versionUUID, _ := seedIntegrationGame(t, db, "")
 			return test{
-				userUUID: userUUID, gameUUID: gameUUID, idempotencyKey: "key-1",
+				userUUID: userUUID, gameUUID: gameUUID, versionUUID: versionUUID, idempotencyKey: "key-1",
 				expectedResult: unavailable,
 				assertDB: func(t *testing.T, sessions []integrationSession, requests []integrationRequest) {
 					require.Empty(t, sessions)
@@ -283,9 +284,9 @@ func TestCreateSessionIntegration(t *testing.T) {
 			}
 		},
 		"unknown_game_is_unavailable": func(t *testing.T, db *gorm.DB, manager *Manager) test {
-			userUUID, gameUUID := uuid.NewString(), uuid.NewString()
+			userUUID, gameUUID, versionUUID := uuid.NewString(), uuid.NewString(), uuid.NewString()
 			return test{
-				userUUID: userUUID, gameUUID: gameUUID, idempotencyKey: "key-1",
+				userUUID: userUUID, gameUUID: gameUUID, versionUUID: versionUUID, idempotencyKey: "key-1",
 				expectedResult: unavailable,
 				assertDB: func(t *testing.T, sessions []integrationSession, requests []integrationRequest) {
 					require.Empty(t, sessions)
@@ -293,18 +294,17 @@ func TestCreateSessionIntegration(t *testing.T) {
 				},
 			}
 		},
-		"retry_replays_unavailable_even_after_the_game_became_executable": func(t *testing.T, db *gorm.DB, manager *Manager) test {
+		"retry_replays_unavailable_even_after_the_version_exists": func(t *testing.T, db *gorm.DB, manager *Manager) test {
 			userUUID := uuid.NewString()
-			gameUUID, _ := seedIntegrationGame(t, db, "")
-			_, err := manager.CreateSession(context.Background(), userUUID, gameUUID, "key-1")
+			gameUUID, versionUUID, _ := seedIntegrationGame(t, db, "")
+			_, err := manager.CreateSession(context.Background(), userUUID, gameUUID, versionUUID, "key-1")
 			require.NoError(t, err)
 			var gameID uint
 			require.NoError(t, db.Raw(`SELECT id FROM play_games WHERE game_uuid = ?`, gameUUID).Scan(&gameID).Error)
-			version := integrationGameVersion{ScriptProfile: testScriptProfile, UUID: uuid.NewString(), GameID: gameID, Status: "EXECUTABLE", Manifest: `{"schema_version":1,"players":{"min":1,"max":8}}`}
+			version := integrationGameVersion{ScriptProfile: testScriptProfile, UUID: versionUUID, GameID: gameID, Status: "EXECUTABLE", Manifest: `{"schema_version":1,"players":{"min":1,"max":8}}`}
 			require.NoError(t, db.Create(&version).Error)
-			require.NoError(t, db.Exec(`UPDATE play_games SET current_version_id = ? WHERE id = ?`, version.ID, gameID).Error)
 			return test{
-				userUUID: userUUID, gameUUID: gameUUID, idempotencyKey: "key-1",
+				userUUID: userUUID, gameUUID: gameUUID, versionUUID: versionUUID, idempotencyKey: "key-1",
 				expectedResult: unavailable,
 				assertDB: func(t *testing.T, sessions []integrationSession, requests []integrationRequest) {
 					require.Empty(t, sessions)
@@ -315,10 +315,10 @@ func TestCreateSessionIntegration(t *testing.T) {
 		"join_code_held_by_an_active_session_is_skipped": func(t *testing.T, db *gorm.DB, manager *Manager) test {
 			userUUID, takenCode, freeCode := uuid.NewString(), integrationCode(), integrationCode()
 			holderID := seedJoinCodeHolder(t, db, takenCode, nowInDB.Add(time.Minute))
-			gameUUID, versionID := seedIntegrationGame(t, db, "EXECUTABLE")
+			gameUUID, versionUUID, versionID := seedIntegrationGame(t, db, "EXECUTABLE")
 			createdAssert := assertCreated(db, userUUID, gameUUID, versionID, freeCode)
 			return test{
-				userUUID: userUUID, gameUUID: gameUUID, idempotencyKey: "key-1", joinCodes: []string{takenCode, freeCode},
+				userUUID: userUUID, gameUUID: gameUUID, versionUUID: versionUUID, idempotencyKey: "key-1", joinCodes: []string{takenCode, freeCode},
 				expectedResult: created(freeCode),
 				assertDB: func(t *testing.T, sessions []integrationSession, requests []integrationRequest) {
 					createdAssert(t, sessions, requests)
@@ -330,10 +330,10 @@ func TestCreateSessionIntegration(t *testing.T) {
 			userUUID, code := uuid.NewString(), integrationCode()
 			holderExpiresAt := nowInDB.Add(-time.Minute)
 			holderID := seedJoinCodeHolder(t, db, code, holderExpiresAt)
-			gameUUID, versionID := seedIntegrationGame(t, db, "EXECUTABLE")
+			gameUUID, versionUUID, versionID := seedIntegrationGame(t, db, "EXECUTABLE")
 			createdAssert := assertCreated(db, userUUID, gameUUID, versionID, code)
 			return test{
-				userUUID: userUUID, gameUUID: gameUUID, idempotencyKey: "key-1", joinCodes: []string{code},
+				userUUID: userUUID, gameUUID: gameUUID, versionUUID: versionUUID, idempotencyKey: "key-1", joinCodes: []string{code},
 				expectedResult: created(code),
 				assertDB: func(t *testing.T, sessions []integrationSession, requests []integrationRequest) {
 					createdAssert(t, sessions, requests)
@@ -344,15 +344,28 @@ func TestCreateSessionIntegration(t *testing.T) {
 				},
 			}
 		},
-		"current_version_not_executable_leaves_nothing_behind": func(t *testing.T, db *gorm.DB, manager *Manager) test {
+		"a_version_still_being_edited_is_unavailable": func(t *testing.T, db *gorm.DB, manager *Manager) test {
 			userUUID := uuid.NewString()
-			gameUUID, _ := seedIntegrationGame(t, db, "DRAFT")
+			gameUUID, versionUUID, _ := seedIntegrationGame(t, db, "DRAFT")
 			return test{
-				userUUID: userUUID, gameUUID: gameUUID, idempotencyKey: "key-1",
-				expectErr: true,
+				userUUID: userUUID, gameUUID: gameUUID, versionUUID: versionUUID, idempotencyKey: "key-1",
+				expectedResult: unavailable,
 				assertDB: func(t *testing.T, sessions []integrationSession, requests []integrationRequest) {
 					require.Empty(t, sessions)
-					require.Empty(t, requests, "the claim must roll back with the failed transaction")
+					require.Equal(t, []integrationRequest{{IdempotencyKey: "key-1", GameUUID: gameUUID, Outcome: outcome(sessionpkg.CreateSessionGameUnavailable)}}, requests)
+				},
+			}
+		},
+		"a_version_of_another_game_is_unavailable": func(t *testing.T, db *gorm.DB, manager *Manager) test {
+			userUUID := uuid.NewString()
+			gameUUID, _, _ := seedIntegrationGame(t, db, "EXECUTABLE")
+			_, otherVersionUUID, _ := seedIntegrationGame(t, db, "EXECUTABLE")
+			return test{
+				userUUID: userUUID, gameUUID: gameUUID, versionUUID: otherVersionUUID, idempotencyKey: "key-1",
+				expectedResult: unavailable,
+				assertDB: func(t *testing.T, sessions []integrationSession, requests []integrationRequest) {
+					require.Empty(t, sessions)
+					require.Equal(t, []integrationRequest{{IdempotencyKey: "key-1", GameUUID: gameUUID, Outcome: outcome(sessionpkg.CreateSessionGameUnavailable)}}, requests)
 				},
 			}
 		},
@@ -373,7 +386,7 @@ func TestCreateSessionIntegration(t *testing.T) {
 				}
 			}
 
-			result, err := manager.CreateSession(context.Background(), tc.userUUID, tc.gameUUID, tc.idempotencyKey)
+			result, err := manager.CreateSession(context.Background(), tc.userUUID, tc.gameUUID, tc.versionUUID, tc.idempotencyKey)
 
 			sessions := sessionsCreatedBy(t, db, tc.userUUID)
 			if tc.expectErr {
@@ -400,7 +413,7 @@ func TestCreateSessionIntegrationConcurrentRetries(t *testing.T) {
 	db := testdb.OpenSessionDB(t)
 	manager := New(db, objectstore.NewFake(), txqueue.NewRegistry(db, txqueue.DefaultWorkerConfig).Queue(sessionpkg.QueueDomain), 0)
 	userUUID := uuid.NewString()
-	gameUUID, _ := seedIntegrationGame(t, db, "EXECUTABLE")
+	gameUUID, versionUUID, _ := seedIntegrationGame(t, db, "EXECUTABLE")
 
 	results := make([]sessionpkg.CreateSessionResult, calls)
 	errs := make([]error, calls)
@@ -409,7 +422,7 @@ func TestCreateSessionIntegrationConcurrentRetries(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results[i], errs[i] = manager.CreateSession(context.Background(), userUUID, gameUUID, "key-1")
+			results[i], errs[i] = manager.CreateSession(context.Background(), userUUID, gameUUID, versionUUID, "key-1")
 		}()
 	}
 	wg.Wait()
@@ -435,14 +448,14 @@ func TestCreateSessionIntegrationActiveLimit(t *testing.T) {
 	t.Run("a_second_active_session_is_refused_and_the_refusal_replays", func(t *testing.T) {
 		manager := New(db, objectstore.NewFake(), txqueue.NewRegistry(db, txqueue.DefaultWorkerConfig).Queue(sessionpkg.QueueDomain), 0)
 		userUUID := uuid.NewString()
-		gameUUID, _ := seedIntegrationGame(t, db, "EXECUTABLE")
-		first, err := manager.CreateSession(ctx, userUUID, gameUUID, "key-1")
+		gameUUID, versionUUID, _ := seedIntegrationGame(t, db, "EXECUTABLE")
+		first, err := manager.CreateSession(ctx, userUUID, gameUUID, versionUUID, "key-1")
 		require.NoError(t, err)
 		require.Equal(t, sessionpkg.CreateSessionCreated, first.Outcome)
 
-		refused, err := manager.CreateSession(ctx, userUUID, gameUUID, "key-2")
+		refused, err := manager.CreateSession(ctx, userUUID, gameUUID, versionUUID, "key-2")
 		require.NoError(t, err)
-		replayed, err := manager.CreateSession(ctx, userUUID, gameUUID, "key-2")
+		replayed, err := manager.CreateSession(ctx, userUUID, gameUUID, versionUUID, "key-2")
 		require.NoError(t, err)
 
 		require.Equal(t, sessionpkg.CreateSessionResult{Outcome: sessionpkg.CreateSessionActiveLimit}, refused)
@@ -453,16 +466,16 @@ func TestCreateSessionIntegrationActiveLimit(t *testing.T) {
 	t.Run("an_expired_lobby_or_an_ended_session_does_not_count", func(t *testing.T) {
 		manager := New(db, objectstore.NewFake(), txqueue.NewRegistry(db, txqueue.DefaultWorkerConfig).Queue(sessionpkg.QueueDomain), 0)
 		userUUID := uuid.NewString()
-		gameUUID, _ := seedIntegrationGame(t, db, "EXECUTABLE")
-		_, err := manager.CreateSession(ctx, userUUID, gameUUID, "key-1")
+		gameUUID, versionUUID, _ := seedIntegrationGame(t, db, "EXECUTABLE")
+		_, err := manager.CreateSession(ctx, userUUID, gameUUID, versionUUID, "key-1")
 		require.NoError(t, err)
 		require.NoError(t, db.Exec(`UPDATE play_sessions SET lobby_expires_at = now() - interval '1 minute' WHERE created_by_user_uuid = ?`, userUUID).Error)
-		second, err := manager.CreateSession(ctx, userUUID, gameUUID, "key-2")
+		second, err := manager.CreateSession(ctx, userUUID, gameUUID, versionUUID, "key-2")
 		require.NoError(t, err)
 		require.Equal(t, sessionpkg.CreateSessionCreated, second.Outcome)
 
 		require.NoError(t, db.Exec(`UPDATE play_sessions SET status = 'FINISHED' WHERE uuid = ?`, second.SessionUUID).Error)
-		third, err := manager.CreateSession(ctx, userUUID, gameUUID, "key-3")
+		third, err := manager.CreateSession(ctx, userUUID, gameUUID, versionUUID, "key-3")
 		require.NoError(t, err)
 		require.Equal(t, sessionpkg.CreateSessionCreated, third.Outcome)
 	})
@@ -470,12 +483,12 @@ func TestCreateSessionIntegrationActiveLimit(t *testing.T) {
 	t.Run("a_running_session_counts", func(t *testing.T) {
 		manager := New(db, objectstore.NewFake(), txqueue.NewRegistry(db, txqueue.DefaultWorkerConfig).Queue(sessionpkg.QueueDomain), 0)
 		userUUID := uuid.NewString()
-		gameUUID, _ := seedIntegrationGame(t, db, "EXECUTABLE")
-		first, err := manager.CreateSession(ctx, userUUID, gameUUID, "key-1")
+		gameUUID, versionUUID, _ := seedIntegrationGame(t, db, "EXECUTABLE")
+		first, err := manager.CreateSession(ctx, userUUID, gameUUID, versionUUID, "key-1")
 		require.NoError(t, err)
 		require.NoError(t, db.Exec(`UPDATE play_sessions SET status = 'RUNNING', lobby_expires_at = now() - interval '1 minute' WHERE uuid = ?`, first.SessionUUID).Error)
 
-		refused, err := manager.CreateSession(ctx, userUUID, gameUUID, "key-2")
+		refused, err := manager.CreateSession(ctx, userUUID, gameUUID, versionUUID, "key-2")
 		require.NoError(t, err)
 		require.Equal(t, sessionpkg.CreateSessionActiveLimit, refused.Outcome)
 	})
@@ -483,7 +496,7 @@ func TestCreateSessionIntegrationActiveLimit(t *testing.T) {
 	t.Run("concurrent_creations_with_different_keys_create_one", func(t *testing.T) {
 		manager := New(db, objectstore.NewFake(), txqueue.NewRegistry(db, txqueue.DefaultWorkerConfig).Queue(sessionpkg.QueueDomain), 0)
 		userUUID := uuid.NewString()
-		gameUUID, _ := seedIntegrationGame(t, db, "EXECUTABLE")
+		gameUUID, versionUUID, _ := seedIntegrationGame(t, db, "EXECUTABLE")
 		const calls = 6
 		outcomes := make([]sessionpkg.CreateSessionOutcome, calls)
 		errs := make([]error, calls)
@@ -492,7 +505,7 @@ func TestCreateSessionIntegrationActiveLimit(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				result, err := manager.CreateSession(ctx, userUUID, gameUUID, fmt.Sprintf("key-%d", i))
+				result, err := manager.CreateSession(ctx, userUUID, gameUUID, versionUUID, fmt.Sprintf("key-%d", i))
 				outcomes[i], errs[i] = result.Outcome, err
 			}()
 		}
@@ -512,13 +525,13 @@ func TestCreateSessionIntegrationActiveLimit(t *testing.T) {
 	t.Run("the_limit_is_configurable", func(t *testing.T) {
 		manager := New(db, objectstore.NewFake(), txqueue.NewRegistry(db, txqueue.DefaultWorkerConfig).Queue(sessionpkg.QueueDomain), 3)
 		userUUID := uuid.NewString()
-		gameUUID, _ := seedIntegrationGame(t, db, "EXECUTABLE")
+		gameUUID, versionUUID, _ := seedIntegrationGame(t, db, "EXECUTABLE")
 		for i := range 3 {
-			result, err := manager.CreateSession(ctx, userUUID, gameUUID, fmt.Sprintf("key-%d", i))
+			result, err := manager.CreateSession(ctx, userUUID, gameUUID, versionUUID, fmt.Sprintf("key-%d", i))
 			require.NoError(t, err)
 			require.Equal(t, sessionpkg.CreateSessionCreated, result.Outcome)
 		}
-		fourth, err := manager.CreateSession(ctx, userUUID, gameUUID, "key-3")
+		fourth, err := manager.CreateSession(ctx, userUUID, gameUUID, versionUUID, "key-3")
 		require.NoError(t, err)
 		require.Equal(t, sessionpkg.CreateSessionActiveLimit, fourth.Outcome)
 	})

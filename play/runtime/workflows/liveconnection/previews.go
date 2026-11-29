@@ -1,6 +1,7 @@
 package liveconnection
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"fmt"
@@ -23,9 +24,9 @@ import (
 // previewStore is the durable side of previews
 // (play/session/workflows/previewlifecycle).
 type previewStore interface {
-	OpenPreview(ctx context.Context, versionUUID string, ownerUUID string, revision int64, players int) (sessionpkg.PreviewOpening, error)
-	EndPreview(ctx context.Context, previewUUID string, reason sessionpkg.PreviewEndReason) (bool, error)
-	FindPreview(ctx context.Context, previewUUID string) (sessionpkg.Preview, error)
+	OpenPreview(ctx context.Context, versionUUID string, ownerUUID string, revision int64, players int) (versions.PreviewOpening, error)
+	EndPreview(ctx context.Context, previewUUID string, reason versions.PreviewEndReason) (bool, error)
+	FindPreview(ctx context.Context, previewUUID string) (versions.Preview, error)
 }
 
 // DefaultMaxLivePreviews is how many previews one instance runs at once.
@@ -132,10 +133,10 @@ func (p *Previews) StartPreview(ctx context.Context, versionUUID string, ownerUU
 		return runtime.StartPreviewResult{}, fmt.Errorf("opening preview: %w", err)
 	}
 	switch opening.Outcome {
-	case sessionpkg.PreviewOpened:
-	case sessionpkg.PreviewBuildNotReady:
+	case versions.PreviewOpened:
+	case versions.PreviewBuildNotReady:
 		return p.started(ctx, runtime.StartPreviewResult{Outcome: runtime.PreviewBuildNotReady, BuildStatus: string(opening.BuildStatus)}), nil
-	case sessionpkg.PreviewInvalidPlayers:
+	case versions.PreviewInvalidPlayers:
 		return p.started(ctx, runtime.StartPreviewResult{Outcome: runtime.PreviewInvalidPlayers, MinPlayers: opening.MinPlayers, MaxPlayers: opening.MaxPlayers}), nil
 	default:
 		return runtime.StartPreviewResult{}, fmt.Errorf("unknown preview open outcome %q", opening.Outcome)
@@ -146,14 +147,14 @@ func (p *Previews) StartPreview(ctx context.Context, versionUUID string, ownerUU
 
 	controller, rejection := p.resolver.controllerFor(ctx, opening.PreviewUUID, previewEpoch)
 	if rejection != "" {
-		return p.failedStart(ctx, opening.PreviewUUID, runtime.PreviewUnavailable, sessionpkg.PreviewEndUnavailable)
+		return p.failedStart(ctx, opening.PreviewUUID, runtime.PreviewUnavailable, versions.PreviewEndUnavailable)
 	}
 	var outcome runtime.StartPreviewOutcome
 	if !controller.do(ctx, func() { outcome, err = controller.startPreview(ctx, ownerUUID, opening) }) {
 		return runtime.StartPreviewResult{}, errStopped
 	}
 	if err != nil {
-		if _, ended := p.store.EndPreview(context.WithoutCancel(ctx), opening.PreviewUUID, sessionpkg.PreviewEndUnavailable); ended != nil {
+		if _, ended := p.store.EndPreview(context.WithoutCancel(ctx), opening.PreviewUUID, versions.PreviewEndUnavailable); ended != nil {
 			logging.LogError(ctx, ended)
 		}
 		return runtime.StartPreviewResult{}, err
@@ -162,14 +163,14 @@ func (p *Previews) StartPreview(ctx context.Context, versionUUID string, ownerUU
 	case runtime.PreviewStarted:
 		return p.started(ctx, runtime.StartPreviewResult{Outcome: outcome, PreviewUUID: opening.PreviewUUID, Revision: opening.Revision, Participants: slices.Clone(opening.Participants)}), nil
 	case runtime.PreviewScriptFailure:
-		return p.failedStart(ctx, opening.PreviewUUID, outcome, sessionpkg.PreviewEndScriptFailure)
+		return p.failedStart(ctx, opening.PreviewUUID, outcome, versions.PreviewEndScriptFailure)
 	default:
-		return p.failedStart(ctx, opening.PreviewUUID, outcome, sessionpkg.PreviewEndUnavailable)
+		return p.failedStart(ctx, opening.PreviewUUID, outcome, versions.PreviewEndUnavailable)
 	}
 }
 
 // failedStart records that the preview could not start and answers outcome.
-func (p *Previews) failedStart(ctx context.Context, previewUUID string, outcome runtime.StartPreviewOutcome, reason sessionpkg.PreviewEndReason) (runtime.StartPreviewResult, error) {
+func (p *Previews) failedStart(ctx context.Context, previewUUID string, outcome runtime.StartPreviewOutcome, reason versions.PreviewEndReason) (runtime.StartPreviewResult, error) {
 	if _, err := p.store.EndPreview(context.WithoutCancel(ctx), previewUUID, reason); err != nil {
 		return runtime.StartPreviewResult{}, err
 	}
@@ -208,7 +209,7 @@ func (p *Previews) AttachPreview(ctx context.Context, previewUUID string, ownerU
 		}
 	}
 	preview, err := p.store.FindPreview(ctx, previewUUID)
-	if errors.Is(err, sessionpkg.ErrPreviewNotFound) {
+	if errors.Is(err, versions.ErrPreviewNotFound) {
 		return runtime.AttachPreviewResult{Outcome: runtime.PreviewNotFound}, nil
 	}
 	if err != nil {
@@ -219,10 +220,10 @@ func (p *Previews) AttachPreview(ctx context.Context, previewUUID string, ownerU
 	}
 	if !preview.Ended {
 		// Nothing runs it: this instance restarted since it started.
-		if _, err := p.store.EndPreview(ctx, previewUUID, sessionpkg.PreviewEndUnavailable); err != nil {
+		if _, err := p.store.EndPreview(ctx, previewUUID, versions.PreviewEndUnavailable); err != nil {
 			return runtime.AttachPreviewResult{}, err
 		}
-		return runtime.AttachPreviewResult{Outcome: runtime.PreviewAlreadyEnded, EndReason: string(sessionpkg.PreviewEndUnavailable)}, nil
+		return runtime.AttachPreviewResult{Outcome: runtime.PreviewAlreadyEnded, EndReason: string(versions.PreviewEndUnavailable)}, nil
 	}
 	return runtime.AttachPreviewResult{Outcome: runtime.PreviewAlreadyEnded, EndReason: string(preview.EndReason)}, nil
 }
@@ -246,7 +247,7 @@ func (r *ControllerResolver) live(sessionUUID string) *sessionController {
 
 // startPreview starts opening's game with its synthetic participants, all
 // played by ownerUUID. Runs on the main goroutine.
-func (c *sessionController) startPreview(ctx context.Context, ownerUUID string, opening sessionpkg.PreviewOpening) (runtime.StartPreviewOutcome, error) {
+func (c *sessionController) startPreview(ctx context.Context, ownerUUID string, opening versions.PreviewOpening) (runtime.StartPreviewOutcome, error) {
 	rules, err := gamemanifest.Compile(opening.Manifest)
 	if err != nil {
 		c.endPreviewStart()
@@ -448,20 +449,20 @@ func (e previewEnds) EndSession(ctx context.Context, previewUUID string, end ses
 }
 
 // previewEndReason is why a preview the controller ends with cause ended.
-func previewEndReason(cause sessionpkg.EndCause) sessionpkg.PreviewEndReason {
+func previewEndReason(cause sessionpkg.EndCause) versions.PreviewEndReason {
 	switch cause {
 	case sessionpkg.EndGameFinished:
-		return sessionpkg.PreviewEndFinished
+		return versions.PreviewEndFinished
 	case sessionpkg.EndInactivityTimeout, sessionpkg.EndMaxLifetime:
-		return sessionpkg.PreviewEndIdle
+		return versions.PreviewEndIdle
 	case sessionpkg.EndHostCancelled:
-		return sessionpkg.PreviewEndEndedByOwner
+		return versions.PreviewEndEndedByOwner
 	case sessionpkg.EndPlatformTerminated:
-		return sessionpkg.PreviewEndReplaced
+		return versions.PreviewEndReplaced
 	case sessionpkg.EndScriptFailure, sessionpkg.EndGameStartFailure:
-		return sessionpkg.PreviewEndScriptFailure
+		return versions.PreviewEndScriptFailure
 	default:
-		return sessionpkg.PreviewEndUnavailable
+		return versions.PreviewEndUnavailable
 	}
 }
 
@@ -504,8 +505,8 @@ func (previewsAreNotSessions) EligibleToJoinAsPlayer(context.Context, string) (s
 	return "", errNotASession
 }
 
-func (previewsAreNotSessions) LoadRuntimeManifest(context.Context, string) (sessionpkg.RuntimeManifest, error) {
-	return sessionpkg.RuntimeManifest{}, errNotASession
+func (previewsAreNotSessions) LoadRuntimeManifest(context.Context, string) (versions.RuntimeManifest, error) {
+	return versions.RuntimeManifest{}, errNotASession
 }
 
 func (previewsAreNotSessions) CheckStartEligibility(context.Context, string, string, int) (sessionpkg.StartEligibility, error) {
@@ -520,6 +521,6 @@ func (previewsAreNotSessions) LoadRunningSession(context.Context, string) (sessi
 	return sessionpkg.RunningSession{}, errNotASession
 }
 
-func (previewsAreNotSessions) FrontendAccess(context.Context, string) (sessionpkg.FrontendAccess, error) {
-	return sessionpkg.FrontendAccess{}, errNotASession
+func (previewsAreNotSessions) FrontendAccess(context.Context, string) (versions.FrontendAccess, error) {
+	return versions.FrontendAccess{}, errNotASession
 }

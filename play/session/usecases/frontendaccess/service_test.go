@@ -1,6 +1,7 @@
 package frontendaccess
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"testing"
@@ -10,8 +11,8 @@ import (
 	"go.uber.org/mock/gomock"
 
 	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
-	"github.com/diegobermudez03/playhoot/play/session/internal/business/sessionlifetime"
-	"github.com/diegobermudez03/playhoot/play/session/internal/objectstore"
+	"github.com/diegobermudez03/playhoot/play/internal/business/sessionlifetime"
+	"github.com/diegobermudez03/playhoot/play/internal/objectstore"
 	internalrepo "github.com/diegobermudez03/playhoot/play/session/usecases/frontendaccess/internal/repo"
 )
 
@@ -24,7 +25,7 @@ func TestFrontendAccess(t *testing.T) {
 	type test struct {
 		sessionUUID string
 
-		expected    sessionpkg.FrontendAccess
+		expected    versions.FrontendAccess
 		expectedErr require.ErrorAssertionFunc
 	}
 
@@ -38,7 +39,7 @@ func TestFrontendAccess(t *testing.T) {
 	id, executable, draft := versionID, "EXECUTABLE", "DRAFT"
 	key, sha, landscape, unoffered := "game-versions/frontend-packages/9f86d081", "9f86d081", "16:9", "21:9"
 	shipKey, thrustKey := "game-versions/assets/aa", "game-versions/assets/bb"
-	viewport := sessionpkg.Viewport{AspectRatio: "16:9", Width: 1920, Height: 1080}
+	viewport := versions.Viewport{AspectRatio: "16:9", Width: 1920, Height: 1080}
 
 	frontend := &internalrepo.Frontend{SessionExpiresAt: sessionExpiresAt, GameVersionID: &id, Status: &executable, ObjectKey: &key, SHA256: &sha, AspectRatio: &landscape}
 	assets := []internalrepo.Asset{
@@ -51,16 +52,16 @@ func TestFrontendAccess(t *testing.T) {
 		AssetURLs:   map[string]string{"ship": "https://storage.example/ship?sig=current", "thrust": "https://storage.example/thrust?sig=current"},
 		ExpiresAt:   sessionExpiresAt.Add(batchExpiryMargin + time.Second),
 	}
-	reused := sessionpkg.FrontendAccess{
+	reused := versions.FrontendAccess{
 		URL: current.FrontendURL, SHA256: sha, ExpiresAt: current.ExpiresAt, Viewport: viewport,
-		Assets: []sessionpkg.FrontendAsset{
+		Assets: []versions.FrontendAsset{
 			{Key: "ship", Type: "image", MIMEType: "image/png", SHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Size: 175, URL: "https://storage.example/ship?sig=current"},
 			{Key: "thrust", Type: "audio", MIMEType: "audio/wav", SHA256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Size: 4844, URL: "https://storage.example/thrust?sig=current"},
 		},
 	}
-	signed := sessionpkg.FrontendAccess{
+	signed := versions.FrontendAccess{
 		URL: "https://storage.example/f?sig=new", SHA256: sha, ExpiresAt: signedUntil, Viewport: viewport,
-		Assets: []sessionpkg.FrontendAsset{
+		Assets: []versions.FrontendAsset{
 			{Key: "ship", Type: "image", MIMEType: "image/png", SHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Size: 175, URL: "https://storage.example/ship?sig=new"},
 			{Key: "thrust", Type: "audio", MIMEType: "audio/wav", SHA256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Size: 4844, URL: "https://storage.example/thrust?sig=new"},
 		},
@@ -119,7 +120,7 @@ func TestFrontendAccess(t *testing.T) {
 			deps.batches.EXPECT().FindSignedURLs(ctx, versionID).Return(nil, nil)
 			deps.signer.EXPECT().PresignGet(ctx, key, signedUntil).Return(signed.URL, nil)
 			deps.batches.EXPECT().SaveSignedURLs(ctx, versionID, internalrepo.SignedURLs{FrontendURL: signed.URL, AssetURLs: map[string]string{}, ExpiresAt: signedUntil}, signedAt).Return(nil)
-			return test{sessionUUID: sessionUUID, expected: sessionpkg.FrontendAccess{URL: signed.URL, SHA256: sha, ExpiresAt: signedUntil, Viewport: viewport, Assets: []sessionpkg.FrontendAsset{}}}
+			return test{sessionUUID: sessionUUID, expected: versions.FrontendAccess{URL: signed.URL, SHA256: sha, ExpiresAt: signedUntil, Viewport: viewport, Assets: []versions.FrontendAsset{}}}
 		},
 		"failing_to_keep_the_batch_still_grants_it": func(t *testing.T, deps dependencies) test {
 			foundVersion(deps, nil)

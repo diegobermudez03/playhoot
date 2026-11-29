@@ -1,6 +1,7 @@
 package liveconnection
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"testing"
@@ -10,19 +11,18 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/diegobermudez03/playhoot/play/runtime"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 func TestJoiningARunningGameGetsFrontendAccessSignedNow(t *testing.T) {
 	type test struct {
-		signed    sessionpkg.FrontendAccess
+		signed    versions.FrontendAccess
 		signedErr error
 
 		expected runtime.GameFrontend
 	}
 
 	startedWith := runtime.GameFrontend{URL: "https://storage.example/frontend?sig=start", SHA256: "9f86d081", ExpiresAt: time.Date(2026, 10, 18, 12, 15, 0, 0, time.UTC)}
-	fresh := sessionpkg.FrontendAccess{URL: "https://storage.example/frontend?sig=now", SHA256: "9f86d081", ExpiresAt: time.Date(2026, 10, 18, 13, 15, 0, 0, time.UTC)}
+	fresh := versions.FrontendAccess{URL: "https://storage.example/frontend?sig=now", SHA256: "9f86d081", ExpiresAt: time.Date(2026, 10, 18, 13, 15, 0, 0, time.UTC)}
 
 	tests := map[string]func(t *testing.T) test{
 		"the_access_is_signed_for_the_joining_connection": func(t *testing.T) test {

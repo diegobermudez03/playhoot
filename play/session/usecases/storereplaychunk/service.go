@@ -13,8 +13,8 @@ import (
 	"gorm.io/gorm"
 
 	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
-	"github.com/diegobermudez03/playhoot/play/session/internal/objectstore"
-	"github.com/diegobermudez03/playhoot/play/session/storage"
+	"github.com/diegobermudez03/playhoot/play/internal/objectstore"
+	"github.com/diegobermudez03/playhoot/play/storage"
 	internalrepo "github.com/diegobermudez03/playhoot/play/session/usecases/storereplaychunk/internal/repo"
 )
 

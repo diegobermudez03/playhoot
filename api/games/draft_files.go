@@ -1,6 +1,7 @@
 package games
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"net/http"
@@ -8,7 +9,6 @@ import (
 
 	"github.com/diegobermudez03/playhoot/api/internal/httpx"
 	"github.com/diegobermudez03/playhoot/logging"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 // maxFilesPerRead is the most files one read of several may name.
@@ -26,7 +26,7 @@ type RevisionChangesResponse struct {
 	Deleted  []string            `json:"deleted"`
 }
 
-func changesBody(changes *sessionpkg.DraftRevisionChanges) *RevisionChangesResponse {
+func changesBody(changes *versions.DraftRevisionChanges) *RevisionChangesResponse {
 	if changes == nil {
 		return nil
 	}
@@ -106,7 +106,7 @@ func (h *Handler) ReadChanges(ctx context.Context, userUUID string, rawGameUUID 
 	}
 	if err != nil {
 		logging.LogError(ctx, err)
-		if errors.Is(err, sessionpkg.ErrDraftRevisionNotFound) {
+		if errors.Is(err, versions.ErrDraftRevisionNotFound) {
 			return nil, refuseCoded(http.StatusNotFound, codeRevisionNotFound, "the draft has no such revision, or since is past it")
 		}
 		return nil, refuse(http.StatusInternalServerError, "reading draft changes failed")
@@ -175,7 +175,7 @@ func (h *Handler) ReadFiles(ctx context.Context, userUUID string, rawGameUUID st
 	if refusal != nil {
 		return nil, refusal
 	}
-	byPath := make(map[string]sessionpkg.DraftFile, len(snapshot.Files))
+	byPath := make(map[string]versions.DraftFile, len(snapshot.Files))
 	for _, file := range snapshot.Files {
 		byPath[file.Path] = file
 	}

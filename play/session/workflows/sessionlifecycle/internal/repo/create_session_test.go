@@ -10,13 +10,12 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	"github.com/diegobermudez03/playhoot/play/session/internal/testdb"
+	"github.com/diegobermudez03/playhoot/play/internal/testdb"
 )
 
 type testGame struct {
 	ID               uint
 	GameUUID         string
-	CurrentVersionID *uint
 }
 
 func (testGame) TableName() string { return "play_games" }
@@ -65,8 +64,6 @@ func seedGame(t *testing.T, db *gorm.DB, status string) (testGame, *testGameVers
 	}
 	version := testGameVersion{ScriptProfile: testScriptProfile, UUID: uuid.NewString(), GameID: game.ID, Status: status, Manifest: `{"schema_version":1,"players":{"min":1,"max":8}}`}
 	require.NoError(t, db.Create(&version).Error)
-	require.NoError(t, db.Exec(`UPDATE play_games SET current_version_id = ? WHERE id = ?`, version.ID, game.ID).Error)
-	game.CurrentVersionID = &version.ID
 	return game, &version
 }
 
@@ -202,32 +199,33 @@ func TestCompleteCreateSessionRequest(t *testing.T) {
 	}
 }
 
-func TestFindCurrentGameVersion(t *testing.T) {
+func TestFindGameVersion(t *testing.T) {
 	type test struct {
 		gameUUID        string
+		versionUUID     string
 		expectedVersion *GameVersion
 	}
 
 	tests := map[string]func(t *testing.T, db *gorm.DB) test{
-		"executable_current_version": func(t *testing.T, db *gorm.DB) test {
+		"a_finished_version_of_the_game": func(t *testing.T, db *gorm.DB) test {
 			game, version := seedGame(t, db, "EXECUTABLE")
-			return test{gameUUID: game.GameUUID, expectedVersion: &GameVersion{ID: version.ID, Status: "EXECUTABLE"}}
+			return test{gameUUID: game.GameUUID, versionUUID: version.UUID, expectedVersion: &GameVersion{ID: version.ID, Status: "EXECUTABLE"}}
 		},
-		"current_version_reported_with_its_actual_status": func(t *testing.T, db *gorm.DB) test {
+		"a_version_is_reported_with_its_actual_status": func(t *testing.T, db *gorm.DB) test {
 			game, version := seedGame(t, db, "DRAFT")
-			return test{gameUUID: game.GameUUID, expectedVersion: &GameVersion{ID: version.ID, Status: "DRAFT"}}
+			return test{gameUUID: game.GameUUID, versionUUID: version.UUID, expectedVersion: &GameVersion{ID: version.ID, Status: "DRAFT"}}
 		},
-		"newer_draft_does_not_replace_the_current_version": func(t *testing.T, db *gorm.DB) test {
-			game, version := seedGame(t, db, "EXECUTABLE")
-			require.NoError(t, db.Create(&testGameVersion{ScriptProfile: testScriptProfile, UUID: uuid.NewString(), GameID: game.ID, Status: "DRAFT", Manifest: `{"schema_version":1,"players":{"min":1,"max":8}}`}).Error)
-			return test{gameUUID: game.GameUUID, expectedVersion: &GameVersion{ID: version.ID, Status: "EXECUTABLE"}}
+		"a_version_of_another_game_is_not_found": func(t *testing.T, db *gorm.DB) test {
+			game, _ := seedGame(t, db, "EXECUTABLE")
+			_, other := seedGame(t, db, "EXECUTABLE")
+			return test{gameUUID: game.GameUUID, versionUUID: other.UUID}
 		},
-		"game_without_current_version": func(t *testing.T, db *gorm.DB) test {
-			game, _ := seedGame(t, db, "")
-			return test{gameUUID: game.GameUUID}
+		"an_unknown_version": func(t *testing.T, db *gorm.DB) test {
+			game, _ := seedGame(t, db, "EXECUTABLE")
+			return test{gameUUID: game.GameUUID, versionUUID: uuid.NewString()}
 		},
-		"unknown_game": func(t *testing.T, db *gorm.DB) test {
-			return test{gameUUID: uuid.NewString()}
+		"an_unknown_game": func(t *testing.T, db *gorm.DB) test {
+			return test{gameUUID: uuid.NewString(), versionUUID: uuid.NewString()}
 		},
 	}
 
@@ -237,7 +235,7 @@ func TestFindCurrentGameVersion(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			tc := setup(t, db)
 
-			version, err := repo.FindCurrentGameVersion(context.Background(), db, tc.gameUUID)
+			version, err := repo.FindGameVersion(context.Background(), db, tc.gameUUID, tc.versionUUID)
 
 			require.NoError(t, err)
 			require.Equal(t, tc.expectedVersion, version)

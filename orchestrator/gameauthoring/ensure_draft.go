@@ -1,6 +1,7 @@
 package gameauthoring
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"fmt"
 
@@ -8,7 +9,6 @@ import (
 	"github.com/diegobermudez03/playhoot/logging"
 	"github.com/diegobermudez03/playhoot/monitoring"
 	"github.com/diegobermudez03/playhoot/monitoring/metrics"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 var (
@@ -50,7 +50,7 @@ func (m *Manager) repairDraft(ctx context.Context, gameUUID string, editable gam
 		return err
 	}
 	outcome := "repaired"
-	if created.Outcome == sessionpkg.DraftAlreadyCreated {
+	if created.Outcome == versions.DraftAlreadyCreated {
 		outcome = "already_present"
 	}
 	draftRepairsTotal.Inc(ctx, draftRepairOutcomeLabel.Value(outcome))
@@ -61,19 +61,19 @@ func (m *Manager) repairDraft(ctx context.Context, gameUUID string, editable gam
 // createDraft creates versionUUID in Play for gameUUID. Another version being
 // built for the same game is broken data: Game Management has one open
 // edition per game, and it names this version.
-func (m *Manager) createDraft(ctx context.Context, gameUUID string, versionUUID string, start sessionpkg.DraftStart) (sessionpkg.DraftVersion, error) {
+func (m *Manager) createDraft(ctx context.Context, gameUUID string, versionUUID string, start versions.DraftStart) (versions.DraftVersion, error) {
 	draft, err := m.drafts.CreateDraftVersion(ctx, gameUUID, versionUUID, start)
 	if err != nil {
-		return sessionpkg.DraftVersion{}, fmt.Errorf("creating the version being built: %s", err)
+		return versions.DraftVersion{}, fmt.Errorf("creating the version being built: %s", err)
 	}
 	switch draft.Outcome {
-	case sessionpkg.DraftCreated, sessionpkg.DraftAlreadyCreated:
+	case versions.DraftCreated, versions.DraftAlreadyCreated:
 		return draft, nil
-	case sessionpkg.DraftAnotherOpen:
+	case versions.DraftAnotherOpen:
 		monitoring.Alert(ctx, "play has another version being built than game management's open edition")
-		return sessionpkg.DraftVersion{}, fmt.Errorf("game %s already has version %s being built, not %s", gameUUID, draft.VersionUUID, versionUUID)
+		return versions.DraftVersion{}, fmt.Errorf("game %s already has version %s being built, not %s", gameUUID, draft.VersionUUID, versionUUID)
 	default:
 		monitoring.Alert(ctx, "play answered an unknown draft creation outcome")
-		return sessionpkg.DraftVersion{}, fmt.Errorf("unknown draft creation outcome %q", draft.Outcome)
+		return versions.DraftVersion{}, fmt.Errorf("unknown draft creation outcome %q", draft.Outcome)
 	}
 }

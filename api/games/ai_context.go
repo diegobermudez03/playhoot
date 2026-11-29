@@ -1,6 +1,7 @@
 package games
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -11,7 +12,6 @@ import (
 	"time"
 
 	"github.com/diegobermudez03/playhoot/api/internal/httpx"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
 // maxInlineSourceBytes is the most a revision's sources may weigh together to
@@ -76,7 +76,7 @@ type AIContext struct {
 	Response AIContextResponse
 
 	name     string
-	snapshot sessionpkg.DraftSnapshot
+	snapshot versions.DraftSnapshot
 }
 
 // handleAIContext answers the context page of the game an AI's link names:
@@ -138,8 +138,8 @@ func (h *Handler) ReadContext(ctx context.Context, userUUID string, rawGameUUID 
 			notes = file.Content
 		}
 		// A stored brief is valid: it was checked when written.
-		if file.Path == sessionpkg.BriefPath && file.Content != nil {
-			if recorded, valid := sessionpkg.BriefPhase(*file.Content); valid {
+		if file.Path == versions.BriefPath && file.Content != nil {
+			if recorded, valid := versions.BriefPhase(*file.Content); valid {
 				brief, phase = json.RawMessage(*file.Content), recorded
 			}
 		}
@@ -241,7 +241,7 @@ func aiAddresses(base string, token string) aiURLs {
 	}
 }
 
-func sourceBytes(files []sessionpkg.DraftFile) int64 {
+func sourceBytes(files []versions.DraftFile) int64 {
 	var total int64
 	for _, file := range files {
 		total += file.Size
@@ -259,7 +259,7 @@ func gameName(name string) string {
 
 // aiContextMarkdown writes the context page for an AI reader, with stable
 // headings it can rely on.
-func aiContextMarkdown(name string, snapshot sessionpkg.DraftSnapshot, urls aiURLs, guide string, observedAt time.Time, inline bool, notes *string, brief json.RawMessage, phase string) string {
+func aiContextMarkdown(name string, snapshot versions.DraftSnapshot, urls aiURLs, guide string, observedAt time.Time, inline bool, notes *string, brief json.RawMessage, phase string) string {
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
 
@@ -352,7 +352,7 @@ func aiContextMarkdown(name string, snapshot sessionpkg.DraftSnapshot, urls aiUR
 	}
 	line("")
 
-	line("## Brief (%s)", sessionpkg.BriefPath)
+	line("## Brief (%s)", versions.BriefPath)
 	line("")
 	if brief != nil {
 		line("Phase of the work: **%s** (brief, foundation, building, testing, assets, ready). Keep it current as the work moves on.", phase)
@@ -361,7 +361,7 @@ func aiContextMarkdown(name string, snapshot sessionpkg.DraftSnapshot, urls aiUR
 		line("%s", strings.TrimRight(string(brief), "\n"))
 		line("```")
 	} else {
-		line("This revision has no %s: agree the game with the person and write it first (%s/brief.md).", sessionpkg.BriefPath, guide)
+		line("This revision has no %s: agree the game with the person and write it first (%s/brief.md).", versions.BriefPath, guide)
 	}
 	line("")
 
@@ -380,7 +380,7 @@ func aiContextMarkdown(name string, snapshot sessionpkg.DraftSnapshot, urls aiUR
 		line("The sources are too large for this page; read each file:")
 	}
 	for _, file := range snapshot.Files {
-		if file.Path == notesPath || file.Path == sessionpkg.BriefPath {
+		if file.Path == notesPath || file.Path == versions.BriefPath {
 			continue
 		}
 		if !inline || file.Content == nil {
@@ -430,7 +430,7 @@ func codeLanguage(file string) string {
 
 // measures is what an uploaded asset's file weighs and measures, for the
 // agent to use it without reading it: never its bytes.
-func measures(asset sessionpkg.DraftAsset) string {
+func measures(asset versions.DraftAsset) string {
 	if asset.Size == 0 {
 		return ""
 	}

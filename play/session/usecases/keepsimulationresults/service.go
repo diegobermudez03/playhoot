@@ -4,6 +4,7 @@
 package keepsimulationresults
 
 import (
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -13,7 +14,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/diegobermudez03/playhoot/logging"
-	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 	internalrepo "github.com/diegobermudez03/playhoot/play/session/usecases/keepsimulationresults/internal/repo"
 )
 
@@ -45,7 +45,7 @@ func New(db *gorm.DB) *Service {
 }
 
 // KeepSimulationResult records result as resultUUID of versionUUID, readable
-// until expiresAt. A version Play does not have is sessionpkg.ErrDraftNotFound.
+// until expiresAt. A version Play does not have is versions.ErrDraftNotFound.
 // Expired results are cleared and old records forgotten on the way.
 func (s *Service) KeepSimulationResult(ctx context.Context, versionUUID string, resultUUID string, result json.RawMessage, expiresAt time.Time) error {
 	defer logging.Step(ctx, "keepsimulationresults.keep").Close()
@@ -54,14 +54,14 @@ func (s *Service) KeepSimulationResult(ctx context.Context, versionUUID string, 
 		return fmt.Errorf("result uuid is not a valid UUID")
 	}
 	if _, err := uuid.Parse(versionUUID); err != nil {
-		return fmt.Errorf("version %q: %w", versionUUID, sessionpkg.ErrDraftNotFound)
+		return fmt.Errorf("version %q: %w", versionUUID, versions.ErrDraftNotFound)
 	}
 	versionID, found, err := s.results.FindVersionID(ctx, versionUUID)
 	if err != nil {
 		return err
 	}
 	if !found {
-		return fmt.Errorf("version %s: %w", versionUUID, sessionpkg.ErrDraftNotFound)
+		return fmt.Errorf("version %s: %w", versionUUID, versions.ErrDraftNotFound)
 	}
 	now := s.now().UTC().Truncate(time.Microsecond)
 	if err := s.results.ClearExpired(ctx, now, now.Add(-RecordRetention)); err != nil {
