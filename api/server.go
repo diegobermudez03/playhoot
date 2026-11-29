@@ -23,6 +23,7 @@ import (
 	"github.com/diegobermudez03/playhoot/api/internal/wsx"
 	apimcp "github.com/diegobermudez03/playhoot/api/mcp"
 	apime "github.com/diegobermudez03/playhoot/api/me"
+	apimoderation "github.com/diegobermudez03/playhoot/api/moderation"
 	apinotifications "github.com/diegobermudez03/playhoot/api/notifications"
 	apioauth "github.com/diegobermudez03/playhoot/api/oauth"
 	apiplan "github.com/diegobermudez03/playhoot/api/plan"
@@ -74,7 +75,7 @@ func ParseAllowedOrigins(raw string) ([]string, error) {
 }
 
 // NewServer constructs a Server exposing every route group's endpoints.
-func NewServer(authorizer authorizer, guests guestCreator, operations operationLister, refreshes credentialRefresher, sessionEnder sessionEnder, displayNames displayNameSetter, logins Logins, emailLogins EmailLogins, methods Methods, me Me, sessionCreator sessionCreator, owners ownerLocator, admins adminAttacher, players playerAttacher, joinCodes joinCodeResolver, market *marketgate.Gate, games Games, ai AI, queues Queues, secondFactor secondFactor, compliance Compliance, plan Plan, budget Budget, notifications apinotifications.Dependencies, config Config) *Server {
+func NewServer(authorizer authorizer, guests guestCreator, operations operationLister, refreshes credentialRefresher, sessionEnder sessionEnder, displayNames displayNameSetter, logins Logins, emailLogins EmailLogins, methods Methods, me Me, sessionCreator sessionCreator, owners ownerLocator, admins adminAttacher, players playerAttacher, joinCodes joinCodeResolver, market *marketgate.Gate, games Games, ai AI, queues Queues, secondFactor secondFactor, compliance Compliance, moderation Moderation, plan Plan, budget Budget, notifications apinotifications.Dependencies, config Config) *Server {
 	mux := http.NewServeMux()
 	liveConnections := live.New(config.MaxLiveConnections)
 	geo := geolocation.Resolver{Locator: config.Locator}
@@ -96,6 +97,7 @@ func NewServer(authorizer authorizer, guests guestCreator, operations operationL
 		apiqueues.NewHandler(authorizer, queues.Reader, queues.Manager),
 		apisecondfactor.NewHandler(authorizer, secondFactor),
 		apicompliance.NewHandler(authorizer, compliance.Declarations, compliance.Acceptances, compliance.MarketRules, compliance.Texts),
+		apimoderation.NewHandler(authorizer, moderation.Queue, moderation.Decider, moderation.Games),
 		apiplan.NewHandler(authorizer, plan.FreeLimits),
 		apibudget.NewHandler(authorizer, budget.Status, budget.Controls),
 		apinotifications.NewHandler(authorizer, notifications),

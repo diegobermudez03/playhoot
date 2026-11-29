@@ -1,8 +1,10 @@
 package api
 
 import (
-	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
+	composerreviewqueue "github.com/diegobermudez03/playhoot/composer/reviewqueue"
+	"github.com/diegobermudez03/playhoot/orchestrator/gamepublication"
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"io"
 	"strings"
 	"time"
@@ -353,4 +355,28 @@ type aiAuthorizationServer interface {
 	ListConnections(ctx context.Context, userUUID string) ([]identity.AIConnection, error)
 	RevokeConnection(ctx context.Context, userUUID string, connectionID string) (bool, error)
 	VerifyAccessToken(ctx context.Context, token string) (identity.AIAccess, bool, error)
+}
+
+// Moderation is what the administrative review queue and the measures on a
+// game need.
+type Moderation struct {
+	Queue   moderationQueueReader
+	Decider moderationDecider
+	Games   moderationGameAdmin
+}
+
+// moderationQueueReader is the composed read of the review queue.
+type moderationQueueReader interface {
+	ReadQueue(ctx context.Context, decided bool, before int64, limit int) (composerreviewqueue.Page, error)
+}
+
+// moderationDecider decides one review and blocks or unblocks a game.
+type moderationDecider interface {
+	ReviewPublication(ctx context.Context, adminUUID string, reviewUUID string, approve bool, note string) (gamepublication.ReviewResult, error)
+	BlockGame(ctx context.Context, request gamepublication.BlockRequest) (gamepublication.BlockResult, error)
+}
+
+// moderationGameAdmin finds any game, private and deleted ones included.
+type moderationGameAdmin interface {
+	SearchGamesForAdmin(ctx context.Context, text string, ownerUUID string) ([]game.AdminGame, error)
 }

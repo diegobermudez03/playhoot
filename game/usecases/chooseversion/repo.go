@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+
+	"github.com/diegobermudez03/playhoot/game/internal/storage/offering"
 )
 
 // repo is the version choice's persistence: the Game row it changes and the
@@ -60,4 +62,11 @@ func (r *repo) RecordChoice(ctx context.Context, tx *gorm.DB, gameID uint, versi
 		return fmt.Errorf("recording the version choice: %s", err)
 	}
 	return nil
+}
+
+// RecomputeOffering points gameID at the approved combination Discovery
+// should show now that its chosen version changed.
+func (r *repo) RecomputeOffering(ctx context.Context, tx *gorm.DB, gameID uint, versionUUID *string, at time.Time) error {
+	_, err := offering.Recompute(ctx, tx, gameID, versionUUID, at)
+	return err
 }

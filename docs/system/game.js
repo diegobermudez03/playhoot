@@ -40,14 +40,14 @@ PH.table({
     { name: 'name', type: 'text', note: 'Up to 80 characters.' },
     { name: 'description', type: 'text', note: 'Up to 2000 characters.' },
     { name: 'owner_uuid', type: 'uuid', note: 'The owner (Identity user).' },
-    { name: 'published_at', type: 'timestamptz', note: 'Set once, at the first approved publication (re-specified by H4; today the first publish writes it).' },
-    { name: 'category_id', type: 'bigint', note: 'H4 (planned): the one category of the working card; empty until chosen.' },
-    { name: 'academic', type: 'boolean', note: 'H4 (planned): the academic mark, written by an approved publication (B: teacher games).' },
+    { name: 'published_at', type: 'timestamptz', note: 'Set once, at the first approved publication; finishing a version makes nothing public.' },
+    { name: 'category_id', type: 'bigint', note: 'The one category of the working card; empty until chosen.' },
+    { name: 'academic', type: 'boolean', note: 'The academic mark: a claim on the card, confirmed or removed by an approved publication (B: teacher games).' },
     { name: 'chosen_version_uuid', type: 'uuid', note: 'The EXECUTABLE version the owner chose for new Sessions; empty = unavailable (P04§5). History in game_version_choices.' },
-    { name: 'offered_publication_id', type: 'bigint', note: 'H4 (planned): the approved combination Discovery currently offers — the chosen version\'s approval if it has one, else the latest approved (P04§4); recomputed on approval, version switch and withdrawal (D-045). Empty = not public.' },
-    { name: 'discovery_withdrawn_at', type: 'timestamptz', note: 'H4 (planned): the owner unpublished; cleared by re-offering. History in game_offering_changes.' },
-    { name: 'blocked_at', type: 'timestamptz', note: 'H4 (planned): administrative block in force; cleared by unblock. History in game_blocks.' },
-    { name: 'blocked_reason_code', type: 'text', note: 'H4 (planned): the current block reason kind; empty while not blocked.' },
+    { name: 'offered_publication_id', type: 'bigint', note: 'The approved combination Discovery currently offers — the chosen version\'s approval if it has one, else the latest approved (P04§4); recomputed on approval, version switch and withdrawal (D-045). Empty = not public.' },
+    { name: 'discovery_withdrawn_at', type: 'timestamptz', note: 'The owner unpublished; cleared by offering it again. History in game_offering_changes.' },
+    { name: 'blocked_at', type: 'timestamptz', note: 'Administrative block in force; cleared by unblock. History in game_blocks.' },
+    { name: 'blocked_reason_code', type: 'text', note: 'The current block reason kind; empty while not blocked.' },
     { name: 'popularity_score', type: 'int', note: 'H4 (planned): Sessions started in the last 7 days (V-13), recomputed hourly from game_usage_days; no history (derived).' },
     { name: 'created_at', type: 'timestamptz', note: '' },
     { name: 'updated_at', type: 'timestamptz', note: '' },
@@ -55,7 +55,8 @@ PH.table({
   ],
   indexes: [
     'UNIQUE (uuid)', 'partial (owner_uuid) while not deleted',
-    'H4 (planned): partial (popularity_score DESC, id) and (category_id, popularity_score DESC) while offered_publication_id IS NOT NULL, not blocked, not withdrawn, not deleted (the Discovery scan)'
+    'partial (id) while offered_publication_id IS NOT NULL, not withdrawn, not blocked, not deleted (the games Discovery may show)',
+    'H4 (planned, T-403): the popularity and category orderings over that same partial scan'
   ],
   history: 'Change table game_histories: name, description, category, academic, published. Offering changes in game_offering_changes; blocks in game_blocks. Version choices in game_version_choices. Write-once: deleted_at. T-401 dropped visibility (public is now having an offered publication); T-404 drops template_allowed and template_featured (D-046/D-047).',
   references: [
@@ -265,9 +266,9 @@ PH.operation({
   reads: ['game.games', 'game.game_publications'],
   writes: [],
   rules: [
-    'A deleted game is not playable by anyone; T-402 adds the block, which refuses the owner too (P04§6).',
+    'A deleted game is not playable by anyone, and an administrative block refuses everyone, the owner included (P04§6).',
     'The owner plays the version chosen for new Sessions (games.chosen_version_uuid); none chosen answers unavailable.',
-    'Anyone else plays it only while the game is public. T-401 still reads the old published mark; T-402 replaces it with the offered publication\'s version, exactly as reviewed (P04§4).',
+    'Anyone else plays the offered publication\'s version, exactly as reviewed, and only while its owner still offers it (P04§4).',
     'The answer carries the version uuid the Session must pin; play.session no longer resolves it (P15§2). Unknown, deleted and unchosen are deliberately not told apart.'
   ],
   sources: ['P04§4-6', 'P15§2', 'D-045']
@@ -310,7 +311,7 @@ PH.operation({
     'BeginPublication: at most one pending release per game; requires a name.',
     'CompletePublication: edition EDITING to PUBLISHED, release completed_at set with languages.',
     'OpenEdition: only on a game with a finished version, no open edition and no pending release; idempotent by key.',
-    'H4 (planned, T-401/T-404): a release finishes a version, it no longer makes anything public — games.published_at moves to the first approved publication, and the release\'s visibility column is dropped (D-045/D-046).',
+    'A release finishes a version and makes nothing public: games.published_at is written by the first approved publication (D-045/D-046). Opening a new edition needs a finished version, no longer a published game.',
     'H4 (planned, T-404): CreateGame receives the caller\'s plan limits from the orchestrator and applies the stricter of received and own: live games held (drafts included) against the saved-games capacity, creations in the rolling window (game_create_requests is the count) against the creations capacity; refusals game_limit_reached and creation_limit_reached (P27, D-049).',
     'H4 (planned, T-404): a creation from a template also writes the provenance row(s) in the same transaction (P05§3, D-047).'
   ],
@@ -332,7 +333,8 @@ PH.operation({
     'UploadImage validates PNG, JPEG or WebP by bytes, cuts off by size, and records the intent before saving.',
     'Images are read back through a 15-minute signed URL from object storage.',
     'Idempotent by key per upload.',
-    'H4 (planned, T-402/T-403): UpdateCard also takes the one category and the tags (from the allowed vocabulary); edits always change the working card only — what Discovery shows is the approved snapshot, and reaching it again means a new publication request (P04§2,§4, D-046). ListGames gains name search and category, tag and date filters (B: my games).'
+    'UpdateCard also takes the one category and the academic claim; an edit always changes the working card only — what Discovery shows is the approved snapshot, and reaching it again means a new publication request (P04§2,§4, D-046).',
+    'H4 (planned, T-403): the working tags join UpdateCard, and ListGames gains name search and category, tag and date filters (B: my games).'
   ],
   limits: [
     { what: 'Name / description', value: '80 / 2000 runes', source: 'domain' },
@@ -355,7 +357,7 @@ var PUBLICATION_LIFECYCLE = {
 };
 
 PH.table({
-  id: 'game.game_publications', domain: 'game', status: 'planned',
+  id: 'game.game_publications', domain: 'game', status: 'implemented',
   name: 'game_publications',
   summary: 'One submitted version + card + assets combination; an APPROVED row is exactly what Discovery may show (P04§4).',
   purpose: 'The snapshot is frozen at submission: approving one combination approves nothing later, and Discovery never shows the working card.',
@@ -382,8 +384,7 @@ PH.table({
   indexes: [
     'UNIQUE (uuid)', 'UNIQUE (game_id, idempotency_key)', 'partial UNIQUE (game_id) while SUBMITTED',
     '(game_id, status, decided_at) to find the latest approved combination',
-    'trigram on the snapshot name for Discovery text search (approved rows)',
-    '(category_id) and (languages) over approved rows for the Discovery filters'
+    'H4 (planned, T-403): a trigram index on the snapshot name and the category and language indexes the Discovery filters scan'
   ],
   history: 'Append-only rows plus the status change table game_publication_status_changes.',
   references: [
@@ -396,7 +397,7 @@ PH.table({
 });
 
 PH.table({
-  id: 'game.game_publication_status_changes', domain: 'game', status: 'planned',
+  id: 'game.game_publication_status_changes', domain: 'game', status: 'implemented',
   name: 'game_publication_status_changes',
   summary: 'Every status a publication went through.',
   purpose: 'Append-only history.',
@@ -414,7 +415,7 @@ PH.table({
 });
 
 PH.table({
-  id: 'game.game_publication_tags', domain: 'game', status: 'planned',
+  id: 'game.game_publication_tags', domain: 'game', status: 'implemented',
   name: 'game_publication_tags',
   summary: 'The tags frozen into a publication snapshot; the Discovery tag filters run here.',
   purpose: 'Written at submission from the working tags; never edited after.',
@@ -431,7 +432,7 @@ PH.table({
 });
 
 PH.table({
-  id: 'game.game_offering_changes', domain: 'game', status: 'planned',
+  id: 'game.game_offering_changes', domain: 'game', status: 'implemented',
   name: 'game_offering_changes',
   summary: 'Every time the owner withdrew the game from Discovery or offered it again.',
   purpose: 'Append-only history behind games.discovery_withdrawn_at; unpublish never touches the approval record (D-046).',
@@ -448,7 +449,7 @@ PH.table({
 });
 
 PH.table({
-  id: 'game.game_blocks', domain: 'game', status: 'planned',
+  id: 'game.game_blocks', domain: 'game', status: 'implemented',
   name: 'game_blocks',
   summary: 'Every administrative block or unblock applied to a game, with its reason.',
   purpose: 'Append-only record of the measure moderation decided; games.blocked_at is the current state.',
@@ -469,15 +470,15 @@ PH.table({
 });
 
 PH.table({
-  id: 'game.game_categories', domain: 'game', status: 'planned',
+  id: 'game.game_categories', domain: 'game', status: 'implemented',
   name: 'game_categories',
   summary: 'The one-per-game categories, admin-managed, named in the three languages.',
-  purpose: 'Never hardcoded (B: admin manages categories); seeded with the V-14 starter set.',
+  purpose: 'Never hardcoded (B: admin manages categories); the migration seeds the ten starter categories, named in the three languages.',
   columns: [
     { name: 'id', type: 'bigserial', note: '' },
     { name: 'slug', type: 'text', note: 'Stable key used in public URLs.' },
     { name: 'names', type: 'jsonb', note: 'es, en, pt names.' },
-    { name: 'position', type: 'int', note: 'Display order in Discovery.' },
+    { name: 'position', type: 'int', note: 'Display order in Discovery; the seeded starter set is numbered 1 to 10.' },
     { name: 'retired_at', type: 'timestamptz', note: 'Set once; a retired category keeps old references but cannot be picked.' },
     { name: 'created_by_user_uuid', type: 'uuid', note: 'Empty for the seeded rows.' },
     { name: 'reason', type: 'text', note: '' },
@@ -489,10 +490,10 @@ PH.table({
 });
 
 PH.table({
-  id: 'game.game_tags', domain: 'game', status: 'planned',
+  id: 'game.game_tags', domain: 'game', status: 'implemented',
   name: 'game_tags',
   summary: 'The allowed descriptive tags, admin-managed (B: admin manages which tags exist and filter).',
-  purpose: 'A controlled vocabulary so search by tags stays useful; games pick several.',
+  purpose: 'A controlled vocabulary so search by tags stays useful; games pick several. T-402 created the table, T-403 seeds it and adds the admin management.',
   columns: [
     { name: 'id', type: 'bigserial', note: '' },
     { name: 'slug', type: 'text', note: '' },
@@ -508,10 +509,10 @@ PH.table({
 });
 
 PH.table({
-  id: 'game.game_taxonomy_changes', domain: 'game', status: 'planned',
+  id: 'game.game_taxonomy_changes', domain: 'game', status: 'implemented',
   name: 'game_taxonomy_changes',
   summary: 'Every admin change to a category or tag (create, rename, reorder, retire), with actor and reason.',
-  purpose: 'Append-only; the admin-configurable tables rule of D-011.',
+  purpose: 'Append-only; the admin-configurable tables rule of D-011. The table exists; the admin taxonomy management that writes to it is T-403.',
   columns: [
     { name: 'id', type: 'bigserial', note: '' },
     { name: 'kind', type: 'text', note: 'category or tag.' },
@@ -528,10 +529,10 @@ PH.table({
 });
 
 PH.table({
-  id: 'game.game_game_tags', domain: 'game', status: 'planned',
+  id: 'game.game_game_tags', domain: 'game', status: 'implemented',
   name: 'game_game_tags',
   summary: 'The working tags of a game, edited by the owner on the card.',
-  purpose: 'What the next publication request snapshots; Discovery never reads it.',
+  purpose: 'What the next publication request snapshots; Discovery never reads it. Editing the working tags arrives with T-403.',
   columns: [
     { name: 'game_id', type: 'bigint', note: '' },
     { name: 'tag_id', type: 'bigint', note: '' },
@@ -663,20 +664,21 @@ PH.operation({
   rules: [
     'The orchestrator verified the version in play.versions (EXECUTABLE, same game) before this lands; browser values alone never choose (P15§5).',
     'Changing the choice never touches waiting or running Sessions nor their replays (P04§3).',
-    'The offering follows the choice: a chosen version with a retained approval is offered without a new review; one without keeps the previously approved combination in Discovery (P04§4-5, D-045). T-402 adds that recomputation; T-401 only records the choice.',
+    'The offering follows the choice: a chosen version with a retained approval is offered without a new review; one without keeps the previously approved combination in Discovery (P04§4-5, D-045).',
     'Idempotent: choosing the version already chosen appends nothing. Every real change appends its choice row, with the user who asked, or none when the platform chose (the default of finishing a version).'
   ],
   sources: ['P04§3-5']
 });
 
 PH.operation({
-  id: 'game.request-publication', domain: 'game', kind: 'workflow', effect: 'write', status: 'planned',
+  id: 'game.request-publication', domain: 'game', kind: 'workflow', effect: 'write', status: 'implemented',
   name: 'RequestPublication',
   summary: 'Freezes the working card into a new SUBMITTED combination for the review queue (P04§4).',
   reads: ['game.games', 'game.game_game_tags', 'game.game_card_images', 'game.game_publications'],
   writes: ['game.game_publications', 'game.game_publication_status_changes', 'game.game_publication_tags'],
   rules: [
     'Only the owner; the named version must be EXECUTABLE (version facts arrive from the orchestrator, which read them in play.versions).',
+    'The snapshot keeps the card by value and its images by object key, so a later card edit cannot change what was reviewed.',
     'The private-content declaration is mandatory and must be "no": a game with private data or images cannot be public (B); it stays playable privately.',
     'A category is required; tags come from the working set; name and description from the working card, images by their object keys.',
     'The academic mark is a claim here; the review confirms or removes it.',
@@ -689,7 +691,7 @@ PH.operation({
 });
 
 PH.operation({
-  id: 'game.apply-review-decision', domain: 'game', kind: 'usecase', effect: 'write', status: 'planned',
+  id: 'game.apply-review-decision', domain: 'game', kind: 'usecase', effect: 'write', status: 'implemented',
   name: 'ApplyReviewDecision',
   summary: 'Lands moderation\'s approve or deny on the submitted combination and recomputes what Discovery offers.',
   reads: ['game.games', 'game.game_publications'],
@@ -704,7 +706,7 @@ PH.operation({
 });
 
 PH.operation({
-  id: 'game.set-offering', domain: 'game', kind: 'usecase', effect: 'write', status: 'planned',
+  id: 'game.set-offering', domain: 'game', kind: 'usecase', effect: 'write', status: 'implemented',
   name: 'SetOffering',
   summary: 'The owner unpublishes the game from Discovery or offers the approved combination again (P04§6).',
   reads: ['game.games', 'game.game_publications'],
@@ -718,7 +720,7 @@ PH.operation({
 });
 
 PH.operation({
-  id: 'game.delete-game', domain: 'game', kind: 'usecase', effect: 'write', status: 'planned',
+  id: 'game.delete-game', domain: 'game', kind: 'usecase', effect: 'write', status: 'implemented',
   name: 'DeleteGame',
   summary: 'Single-game deletion by its owner: the same deleted_at the account cleanup writes, for one game (D-036).',
   reads: ['game.games'],
@@ -733,7 +735,7 @@ PH.operation({
 });
 
 PH.operation({
-  id: 'game.apply-block', domain: 'game', kind: 'usecase', effect: 'write', status: 'planned',
+  id: 'game.apply-block', domain: 'game', kind: 'usecase', effect: 'write', status: 'implemented',
   name: 'ApplyBlock',
   summary: 'Executes the administrative block or unblock moderation decided (P04§6, P13§5).',
   reads: ['game.games'],
@@ -840,12 +842,16 @@ PH.operation({
 });
 
 PH.operation({
-  id: 'game.admin-find-games', domain: 'game', kind: 'usecase', effect: 'read', status: 'planned',
+  id: 'game.admin-find-games', domain: 'game', kind: 'usecase', effect: 'read', status: 'implemented',
   name: 'AdminFindGames',
   summary: 'The admin finds any game by uuid, name or owner and reads its full state (H10 builds the complete panel).',
   reads: ['game.games', 'game.game_publications', 'game.game_blocks', 'game.game_template_grants'],
   writes: [],
-  rules: ['Private and deleted games included: admin management reaches everything (B: admin).'],
+  rules: [
+    'Private and deleted games included: admin management reaches everything (B: admin).',
+    'A whole uuid names one game; any other text matches the name, and an owner narrows the search.',
+    'The frozen combinations are read the same way, for the review queue (H10 builds the complete panel).'
+  ],
   sources: ['B: admin']
 });
 

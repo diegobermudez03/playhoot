@@ -20,6 +20,8 @@ func MigrateTables(db *gorm.DB) error {
 		migration20261101000000GameEditions(),
 		migration20261103000000GamePublishing(),
 		migration20261116000000GameVersionChoices(),
+		migration20261128000000GamePublication(),
+		migration20261128000001GameTaxonomy(),
 		txqueue.Migration("20261115230100_game_queue", game.QueueDomain),
 	})
 

@@ -1,8 +1,8 @@
 package gamelifecycle
 
 import (
-	"github.com/diegobermudez03/playhoot/utils/txqueue"
 	"context"
+	"github.com/diegobermudez03/playhoot/utils/txqueue"
 	"testing"
 
 	"github.com/google/uuid"
@@ -78,7 +78,9 @@ func TestPublicationIntegration(t *testing.T) {
 			SELECT g.published_at IS NOT NULL AS published, e.status AS edition_status
 			FROM games g JOIN game_editions e ON e.game_id = g.id WHERE g.uuid = ?
 		`, created.GameUUID).Scan(&row).Error)
-		require.True(t, row.Published)
+		// Finishing a version makes nothing public: the first approved
+		// publication is what writes that moment down.
+		require.False(t, row.Published)
 		require.Equal(t, string(edition.Published), row.EditionStatus)
 
 		found, err := manager.FindPublication(ctx, owner, created.GameUUID, "publish")

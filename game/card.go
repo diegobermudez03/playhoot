@@ -39,8 +39,12 @@ type Card struct {
 	Description string
 	Logo        *CardImage
 	Photos      []CardImage
-	Published   bool
-	PublishedAt *time.Time
+	// CategorySlug is the card's one category, empty until chosen, and
+	// Academic the creator's school-material claim.
+	CategorySlug string
+	Academic     bool
+	Published    bool
+	PublishedAt  *time.Time
 	// Editing means an edition is open; Publishing that a release is still
 	// being published.
 	Editing    bool
@@ -95,10 +99,15 @@ type CardEdit struct {
 	Message string
 }
 
-// CardChange is a change of a card's texts; a nil field keeps its value.
+// CardChange is a change of a card; a nil field keeps its value.
+// CategorySlug names the one category the game is classified under, and
+// Academic is the creator's claim that it is school material — a claim a
+// review confirms or removes before anything public says so.
 type CardChange struct {
-	Name        *string
-	Description *string
+	Name         *string
+	Description  *string
+	CategorySlug *string
+	Academic     *bool
 }
 
 // PublicationOutcome is what starting a publication decided.

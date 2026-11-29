@@ -41,9 +41,10 @@ type versionHistoryReader interface {
 
 // Cards is what a game's card and its versions need.
 type Cards struct {
-	Card      cardManager
-	Publisher publisher
-	Versions  versionHistoryReader
+	Card         cardManager
+	Publisher    publisher
+	Versions     versionHistoryReader
+	Publications publicationManager
 }
 
 const (
@@ -53,16 +54,16 @@ const (
 	maxCardImageBodyBytes = 5<<20 + 1
 	cardImageReadTime     = 2 * time.Minute
 
-	codeInvalidCard    = "invalid_card"
-	codeImageTooLarge  = "image_too_large"
-	codeTooManyPhotos  = "too_many_photos"
-	codeImageNotFound  = "image_not_found"
-	codeNotReady       = "not_ready"
+	codeInvalidCard     = "invalid_card"
+	codeImageTooLarge   = "image_too_large"
+	codeTooManyPhotos   = "too_many_photos"
+	codeImageNotFound   = "image_not_found"
+	codeNotReady        = "not_ready"
 	codeVersionNotReady = "version_not_ready"
-	codeNotPublished   = "not_published"
-	codeEditionOpen    = "edition_open"
-	codePublishing     = "publishing"
-	codeInvalidRequest = "invalid_request"
+	codeNotPublished    = "not_published"
+	codeEditionOpen     = "edition_open"
+	codePublishing      = "publishing"
+	codeInvalidRequest  = "invalid_request"
 )
 
 type cardImageResponse struct {
@@ -77,6 +78,8 @@ type cardResponse struct {
 	GameUUID    string              `json:"game_uuid"`
 	Name        string              `json:"name"`
 	Description string              `json:"description"`
+	Category    string              `json:"category,omitempty"`
+	Academic    bool                `json:"academic"`
 	Logo        *cardImageResponse  `json:"logo"`
 	Photos      []cardImageResponse `json:"photos"`
 	Published   bool                `json:"published"`
@@ -115,6 +118,7 @@ func (h *Handler) handleReadCard(w http.ResponseWriter, r *http.Request) {
 	card := read.Card
 	response := cardResponse{
 		GameUUID: card.GameUUID, Name: card.Name, Description: card.Description, Photos: []cardImageResponse{},
+		Category: card.CategorySlug, Academic: card.Academic,
 		Published: card.Published, PublishedAt: card.PublishedAt,
 		Editing: card.Editing, Publishing: card.Publishing,
 	}
@@ -143,6 +147,8 @@ func imageResponse(image game.CardImage) cardImageResponse {
 type updateCardRequest struct {
 	Name        *string `json:"name"`
 	Description *string `json:"description"`
+	Category    *string `json:"category"`
+	Academic    *bool   `json:"academic"`
 }
 
 func (h *Handler) handleUpdateCard(w http.ResponseWriter, r *http.Request) {
@@ -158,7 +164,9 @@ func (h *Handler) handleUpdateCard(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	edit, err := h.cards.Card.UpdateCard(ctx, userUUID, gameUUID, game.CardChange{Name: req.Name, Description: req.Description})
+	edit, err := h.cards.Card.UpdateCard(ctx, userUUID, gameUUID, game.CardChange{
+		Name: req.Name, Description: req.Description, CategorySlug: req.Category, Academic: req.Academic,
+	})
 	writeCardEdit(ctx, w, edit, err, "updating card")
 }
 

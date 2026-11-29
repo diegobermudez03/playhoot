@@ -10,8 +10,8 @@ import (
 
 	composergameauthoring "github.com/diegobermudez03/playhoot/composer/gameauthoring"
 	"github.com/diegobermudez03/playhoot/game"
-	versionspkg "github.com/diegobermudez03/playhoot/play/versions"
 	"github.com/diegobermudez03/playhoot/orchestrator/gameauthoring"
+	versionspkg "github.com/diegobermudez03/playhoot/play/versions"
 )
 
 func TestHandleReadCard(t *testing.T) {
@@ -24,7 +24,7 @@ func TestHandleReadCard(t *testing.T) {
 				Photos: []game.CardImage{},
 			}}, nil)
 			return test{method: http.MethodGet, target: "/", gameUUID: gameUUID, noStore: true, expectedCode: http.StatusOK, expectedBody: `{
-				"game_uuid":"` + gameUUID + `","name":"Memoria","description":"","published":false,"editing":true,"publishing":false,
+				"game_uuid":"` + gameUUID + `","name":"Memoria","description":"","academic":false,"published":false,"editing":true,"publishing":false,
 				"logo":{"uuid":"l-1","mime_type":"image/png","size":3,"url":"https://signed/logo","url_expires_at":"2026-11-03T10:00:00Z"},"photos":[],"live":null}`}
 		},
 		"a_published_game_tells_its_live_release": func(t *testing.T, deps dependencies) test {
@@ -33,7 +33,7 @@ func TestHandleReadCard(t *testing.T) {
 				Live: &game.LiveRelease{Sequence: 2, Revision: 7, VersionUUID: "v-7", PublishedAt: expires, Languages: []string{"es", "en"}},
 			}}, nil)
 			return test{method: http.MethodGet, target: "/", gameUUID: gameUUID, noStore: true, expectedCode: http.StatusOK, expectedBody: `{
-				"game_uuid":"` + gameUUID + `","name":"Memoria","description":"","published":true,"published_at":"2026-11-03T10:00:00Z","editing":false,"publishing":false,
+				"game_uuid":"` + gameUUID + `","name":"Memoria","description":"","academic":false,"published":true,"published_at":"2026-11-03T10:00:00Z","editing":false,"publishing":false,
 				"logo":null,"photos":[],"live":{"release_sequence":2,"revision":7,"version_uuid":"v-7","published_at":"2026-11-03T10:00:00Z","languages":["es","en"]}}`}
 		},
 		"someone_else": func(t *testing.T, deps dependencies) test {

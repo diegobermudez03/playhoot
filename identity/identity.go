@@ -55,6 +55,23 @@ const (
 	// new Sessions use. It requires a real account.
 	OperationManageGameVersions Operation = "MANAGE_GAME_VERSIONS"
 
+	// OperationPublishGame is asking for one's own game to be published in
+	// Discovery, withdrawing it, offering it again or deleting it. It
+	// requires a real account.
+	OperationPublishGame Operation = "PUBLISH_GAME"
+
+	// OperationReviewPublications is reading the publication review queue
+	// and deciding the submitted combinations.
+	OperationReviewPublications Operation = "REVIEW_PUBLICATIONS"
+
+	// OperationManageGameBlocks is finding any game and applying or lifting
+	// its administrative block.
+	OperationManageGameBlocks Operation = "MANAGE_GAME_BLOCKS"
+
+	// OperationManageTaxonomy is reading and changing the categories and
+	// tags games are classified with.
+	OperationManageTaxonomy Operation = "MANAGE_TAXONOMY"
+
 	// OperationConnectAI is approving an AI application's access to the
 	// caller's games and managing the AI connections they approved. It
 	// requires a real account.

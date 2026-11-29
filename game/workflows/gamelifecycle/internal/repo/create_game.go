@@ -22,10 +22,10 @@ type CreateGameRequest struct {
 
 // NewGame is a Game about to be created, unpublished, with its card empty.
 type NewGame struct {
-	UUID       string
-	OwnerUUID  string
-	Name       string
-	CreatedAt  time.Time
+	UUID      string
+	OwnerUUID string
+	Name      string
+	CreatedAt time.Time
 }
 
 // CreatedGame is a Game with the first edition it was created with.
@@ -139,11 +139,11 @@ func (r *Repo) CompleteCreateGameRequest(ctx context.Context, tx *gorm.DB, reque
 // captures every field of a new Game (game_histories), returning its id.
 func (r *Repo) CreateGame(ctx context.Context, tx *gorm.DB, game NewGame) (uint, error) {
 	row := gameRow{
-		UUID:       game.UUID,
-		Name:       game.Name,
-		OwnerUUID:  game.OwnerUUID,
-		CreatedAt:  game.CreatedAt,
-		UpdatedAt:  game.CreatedAt,
+		UUID:      game.UUID,
+		Name:      game.Name,
+		OwnerUUID: game.OwnerUUID,
+		CreatedAt: game.CreatedAt,
+		UpdatedAt: game.CreatedAt,
 	}
 	if err := tx.WithContext(ctx).Create(&row).Error; err != nil {
 		return 0, fmt.Errorf("creating game: %s", err)

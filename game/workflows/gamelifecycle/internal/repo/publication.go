@@ -202,25 +202,6 @@ func (r *Repo) ChangeEditionStatus(ctx context.Context, tx *gorm.DB, editionID u
 	return true, nil
 }
 
-// MarkFirstPublication records gameID's first publication time, written
-// once, and the history row that says the Game became published.
-func (r *Repo) MarkFirstPublication(ctx context.Context, tx *gorm.DB, game OwnedGame, at time.Time) error {
-	if game.PublishedAt != nil {
-		return nil
-	}
-	if err := tx.WithContext(ctx).Exec(`
-		UPDATE games SET published_at = ?, updated_at = ? WHERE id = ? AND published_at IS NULL
-	`, at, at, game.ID).Error; err != nil {
-		return fmt.Errorf("recording first publication: %s", err)
-	}
-	published := true
-	history := gameHistoryRow{GameID: game.ID, IsPublished: &published, CreatedAt: at}
-	if err := tx.WithContext(ctx).Create(&history).Error; err != nil {
-		return fmt.Errorf("recording publication history: %s", err)
-	}
-	return nil
-}
-
 // EditionRequest is a claimed request to open a new edition; EditionID is
 // nil until the opening that claimed it completes it.
 type EditionRequest struct {

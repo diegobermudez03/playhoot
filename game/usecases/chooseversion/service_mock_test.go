@@ -71,6 +71,20 @@ func (mr *MockrepoAPIMockRecorder) LockGame(ctx, tx, gameUUID any) *gomock.Call 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LockGame", reflect.TypeOf((*MockrepoAPI)(nil).LockGame), ctx, tx, gameUUID)
 }
 
+// RecomputeOffering mocks base method.
+func (m *MockrepoAPI) RecomputeOffering(ctx context.Context, tx *gorm.DB, gameID uint, versionUUID *string, at time.Time) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RecomputeOffering", ctx, tx, gameID, versionUUID, at)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// RecomputeOffering indicates an expected call of RecomputeOffering.
+func (mr *MockrepoAPIMockRecorder) RecomputeOffering(ctx, tx, gameID, versionUUID, at any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RecomputeOffering", reflect.TypeOf((*MockrepoAPI)(nil).RecomputeOffering), ctx, tx, gameID, versionUUID, at)
+}
+
 // RecordChoice mocks base method.
 func (m *MockrepoAPI) RecordChoice(ctx context.Context, tx *gorm.DB, gameID uint, versionUUID, byUserUUID *string, at time.Time) error {
 	m.ctrl.T.Helper()

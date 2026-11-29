@@ -9,10 +9,14 @@ const QueueDomain = "game"
 // provide real values, every event carries the personal account kind and
 // the free plan kind.
 const (
-	AnalyticsGameCreated   = "game-created"
-	AnalyticsAccountKind   = "personal"
-	AnalyticsPlanKind      = "free"
-	analyticsKeyGamePrefix = "game-created:"
+	AnalyticsGameCreated          = "game-created"
+	AnalyticsPublicationRequested = "publication-requested"
+	AnalyticsPublicationDecided   = "publication-decided"
+	AnalyticsAccountKind          = "personal"
+	AnalyticsPlanKind             = "free"
+	analyticsKeyGamePrefix        = "game-created:"
+	analyticsKeyRequestedPrefix   = "publication-requested:"
+	analyticsKeyDecidedPrefix     = "publication-decided:"
 )
 
 // AnalyticsEvent is the analytics-event task payload Game enqueues.
@@ -32,5 +36,26 @@ func GameCreatedEvent(ownerUUID string, gameUUID string, at time.Time) Analytics
 	return AnalyticsEvent{
 		EventType: AnalyticsGameCreated, UserRef: ownerUUID, AccountKind: AnalyticsAccountKind, PlanKind: AnalyticsPlanKind,
 		EntityRef: gameUUID, Properties: map[string]any{}, IdempotencyKey: analyticsKeyGamePrefix + gameUUID, OccurredAt: at,
+	}
+}
+
+// PublicationRequestedEvent is the event of ownerUUID asking for the
+// combination publicationUUID of gameUUID to be shown in Discovery.
+func PublicationRequestedEvent(ownerUUID string, gameUUID string, publicationUUID string, at time.Time) AnalyticsEvent {
+	return AnalyticsEvent{
+		EventType: AnalyticsPublicationRequested, UserRef: ownerUUID, AccountKind: AnalyticsAccountKind, PlanKind: AnalyticsPlanKind,
+		EntityRef: gameUUID, Properties: map[string]any{"publication": publicationUUID},
+		IdempotencyKey: analyticsKeyRequestedPrefix + publicationUUID, OccurredAt: at,
+	}
+}
+
+// PublicationDecidedEvent is the event of a review decision landing on the
+// combination publicationUUID; status is what the combination holds
+// afterwards.
+func PublicationDecidedEvent(ownerUUID string, gameUUID string, publicationUUID string, status string, at time.Time) AnalyticsEvent {
+	return AnalyticsEvent{
+		EventType: AnalyticsPublicationDecided, UserRef: ownerUUID, AccountKind: AnalyticsAccountKind, PlanKind: AnalyticsPlanKind,
+		EntityRef: gameUUID, Properties: map[string]any{"publication": publicationUUID, "status": status},
+		IdempotencyKey: analyticsKeyDecidedPrefix + publicationUUID, OccurredAt: at,
 	}
 }

@@ -61,9 +61,13 @@ func (m *Manager) ReadCard(ctx context.Context, ownerUUID string, gameUUID strin
 	}
 	read := game.Card{
 		GameUUID: found.UUID, Name: found.Name, Description: found.Description,
-		Published: found.PublishedAt != nil,
+		Academic:    found.Academic,
+		Published:   found.PublishedAt != nil,
 		PublishedAt: found.PublishedAt, Editing: facts.Editing, Publishing: facts.Publishing,
 		Photos: []game.CardImage{},
+	}
+	if found.CategorySlug != nil {
+		read.CategorySlug = *found.CategorySlug
 	}
 	if live != nil {
 		var languages []string

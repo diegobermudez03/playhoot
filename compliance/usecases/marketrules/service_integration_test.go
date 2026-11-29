@@ -37,8 +37,8 @@ func TestMarketRules(t *testing.T) {
 				return len(matrix.Current), enabled
 			}
 			for country, expected := range map[string][2]int{
-				"CO": {6, 6}, "MX": {6, 6}, "AR": {6, 0}, "CL": {6, 0}, "PE": {6, 0},
-				"US": {51 * 6, 51 * 4}, "CA": {12 * 6, 12 * 4}, "BR": {0, 0},
+				"CO": {7, 7}, "MX": {7, 7}, "AR": {7, 0}, "CL": {7, 0}, "PE": {7, 0},
+				"US": {51 * 7, 51 * 5}, "CA": {12 * 7, 12 * 5}, "BR": {0, 0},
 			} {
 				rules, enabled := count(country)
 				require.Equal(t, expected, [2]int{rules, enabled}, country)

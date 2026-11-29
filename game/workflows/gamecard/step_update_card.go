@@ -3,6 +3,7 @@ package gamecard
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -20,12 +21,15 @@ import (
 // updateCardRepo is UpdateCard's own narrow persistence contract.
 type updateCardRepo interface {
 	FindGame(ctx context.Context, tx *gorm.DB, gameUUID string, lock bool) (*internalrepo.CardGame, error)
-	UpdateTexts(ctx context.Context, tx *gorm.DB, game internalrepo.CardGame, name string, description string, at time.Time) error
+	FindLiveCategory(ctx context.Context, tx *gorm.DB, slug string) (*internalrepo.Category, error)
+	UpdateCard(ctx context.Context, tx *gorm.DB, game internalrepo.CardGame, name string, description string, categoryID *uint, academic bool, at time.Time) error
 }
 
-// UpdateCard changes the texts of ownerUUID's Game gameUUID's card, published
-// or not, recording what changed in the Game's history. A change that leaves
-// both texts as they are answers game.CardUnchanged.
+// UpdateCard changes ownerUUID's Game gameUUID's card, recording what
+// changed in the Game's history. It always changes the working card only:
+// what Discovery shows is the combination a review approved, and reaching
+// it again means asking for a new publication. A change that leaves
+// everything as it was answers game.CardUnchanged.
 func (m *Manager) UpdateCard(ctx context.Context, ownerUUID string, gameUUID string, change game.CardChange) (game.CardEdit, error) {
 	defer logging.Step(ctx, "gamecard.update_card").Close()
 
@@ -56,10 +60,21 @@ func (m *Manager) UpdateCard(ctx context.Context, ownerUUID string, gameUUID str
 				return invalidText(err)
 			}
 		}
-		if name == found.Name && description == found.Description {
+		categoryID, academic := found.CategoryID, found.Academic
+		if change.CategorySlug != nil {
+			if categoryID, err = m.categoryID(ctx, tx, *change.CategorySlug); err != nil {
+				return invalidText(err)
+			}
+		}
+		if change.Academic != nil {
+			academic = *change.Academic
+		}
+		if name == found.Name && description == found.Description &&
+			sameCategory(found.CategoryID, categoryID) && academic == found.Academic {
 			return game.CardEdit{Outcome: game.CardUnchanged}, nil
 		}
-		if err := m.updateCardRepo.UpdateTexts(ctx, tx, *found, name, description, m.now().UTC().Truncate(time.Microsecond)); err != nil {
+		at := m.now().UTC().Truncate(time.Microsecond)
+		if err := m.updateCardRepo.UpdateCard(ctx, tx, *found, name, description, categoryID, academic, at); err != nil {
 			return game.CardEdit{}, err
 		}
 		return game.CardEdit{Outcome: game.CardDone}, nil
@@ -71,4 +86,27 @@ func invalidText(err error) (game.CardEdit, error) {
 		return game.CardEdit{Outcome: game.CardInvalid, Message: err.Error()}, nil
 	}
 	return game.CardEdit{}, err
+}
+
+// categoryID resolves a category slug, or nil when the card is being left
+// without one.
+func (m *Manager) categoryID(ctx context.Context, tx *gorm.DB, slug string) (*uint, error) {
+	if slug == "" {
+		return nil, nil
+	}
+	found, err := m.updateCardRepo.FindLiveCategory(ctx, tx, slug)
+	if err != nil {
+		return nil, err
+	}
+	if found == nil {
+		return nil, fmt.Errorf("%w: unknown category", card.ErrInvalidText)
+	}
+	return &found.ID, nil
+}
+
+func sameCategory(current *uint, asked *uint) bool {
+	if current == nil || asked == nil {
+		return current == asked
+	}
+	return *current == *asked
 }

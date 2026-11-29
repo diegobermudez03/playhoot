@@ -30,18 +30,25 @@ func (r *Repo) GetDB() *gorm.DB {
 
 // CardGame is a Game not deleted with its card texts and lifecycle facts.
 type CardGame struct {
-	ID          uint
-	UUID        string
-	OwnerUUID   string
-	Name        string
-	Description string
-	PublishedAt *time.Time
+	ID           uint
+	UUID         string
+	OwnerUUID    string
+	Name         string
+	Description  string
+	CategoryID   *uint
+	CategorySlug *string
+	Academic     bool
+	PublishedAt  *time.Time
 }
 
 // FindGame returns gameUUID's Game, locked until tx ends when lock is set,
 // or nil when there is no such Game or it was deleted.
 func (r *Repo) FindGame(ctx context.Context, tx *gorm.DB, gameUUID string, lock bool) (*CardGame, error) {
-	query := `SELECT id, uuid, owner_uuid, name, description, published_at FROM games WHERE uuid = ? AND deleted_at IS NULL`
+	query := `
+		SELECT g.id, g.uuid, g.owner_uuid, g.name, g.description, g.category_id,
+			(SELECT c.slug FROM game_categories c WHERE c.id = g.category_id) AS category_slug,
+			g.academic, g.published_at
+		FROM games g WHERE g.uuid = ? AND g.deleted_at IS NULL`
 	if lock {
 		query += ` FOR UPDATE`
 	}
@@ -111,18 +118,41 @@ type historyRow struct {
 	GameID      uint
 	Name        *string
 	Description *string
+	CategoryID  *uint
+	Academic    *bool
 	CreatedAt   time.Time
 }
 
 func (historyRow) TableName() string { return "game_histories" }
 
-// UpdateTexts writes gameID's card texts and the history of those that
-// changed (game_histories keeps only changed fields).
-func (r *Repo) UpdateTexts(ctx context.Context, tx *gorm.DB, game CardGame, name string, description string, at time.Time) error {
+// Category is one live entry of the classification vocabulary.
+type Category struct {
+	ID   uint
+	Slug string
+}
+
+// FindLiveCategory returns the category slug names while it can still be
+// picked, or nil when no live category has that slug.
+func (r *Repo) FindLiveCategory(ctx context.Context, tx *gorm.DB, slug string) (*Category, error) {
+	var found []Category
+	if err := tx.WithContext(ctx).Raw(`
+		SELECT id, slug FROM game_categories WHERE slug = ? AND retired_at IS NULL
+	`, slug).Scan(&found).Error; err != nil {
+		return nil, fmt.Errorf("finding the category: %s", err)
+	}
+	if len(found) == 0 {
+		return nil, nil
+	}
+	return &found[0], nil
+}
+
+// UpdateCard writes gameID's card and the history of what changed
+// (game_histories keeps only changed fields).
+func (r *Repo) UpdateCard(ctx context.Context, tx *gorm.DB, game CardGame, name string, description string, categoryID *uint, academic bool, at time.Time) error {
 	if err := tx.WithContext(ctx).Exec(`
-		UPDATE games SET name = ?, description = ?, updated_at = ? WHERE id = ?
-	`, name, description, at, game.ID).Error; err != nil {
-		return fmt.Errorf("updating card texts: %s", err)
+		UPDATE games SET name = ?, description = ?, category_id = ?, academic = ?, updated_at = ? WHERE id = ?
+	`, name, description, categoryID, academic, at, game.ID).Error; err != nil {
+		return fmt.Errorf("updating the card: %s", err)
 	}
 	history := historyRow{GameID: game.ID, CreatedAt: at}
 	if name != game.Name {
@@ -130,6 +160,12 @@ func (r *Repo) UpdateTexts(ctx context.Context, tx *gorm.DB, game CardGame, name
 	}
 	if description != game.Description {
 		history.Description = &description
+	}
+	if !sameCategory(game.CategoryID, categoryID) {
+		history.CategoryID = categoryID
+	}
+	if academic != game.Academic {
+		history.Academic = &academic
 	}
 	if err := tx.WithContext(ctx).Create(&history).Error; err != nil {
 		return fmt.Errorf("recording card history: %s", err)
@@ -326,4 +362,11 @@ func (r *Repo) ListOwnedGames(ctx context.Context, tx *gorm.DB, ownerUUID string
 		return nil, fmt.Errorf("listing owned games: %s", err)
 	}
 	return found, nil
+}
+
+func sameCategory(current *uint, asked *uint) bool {
+	if current == nil || asked == nil {
+		return current == asked
+	}
+	return *current == *asked
 }

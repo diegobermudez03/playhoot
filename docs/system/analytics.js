@@ -25,7 +25,7 @@ PH.table({
   purpose: 'Only the events and dates the activation, retention, frequency and churn metrics need; never every click.',
   columns: [
     { name: 'id', type: 'bigserial', note: '' },
-    { name: 'event_type', type: 'text', note: 'Constant: game-created, game-ready, game-edited, session-started, plus the commercial ones later milestones add.' },
+    { name: 'event_type', type: 'text', note: 'Constant: game-created, game-ready, game-edited, session-started, publication-requested, publication-decided, plus the commercial ones later milestones add.' },
     { name: 'user_ref', type: 'uuid', note: 'The creator the event belongs to; never a student.' },
     { name: 'account_kind', type: 'text', note: 'personal or teacher, at event time.' },
     { name: 'plan_kind', type: 'text', note: 'free, trial or subscription, at event time.' },

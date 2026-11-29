@@ -1,11 +1,11 @@
 package games
 
 import (
-	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"errors"
 	"fmt"
 	"github.com/diegobermudez03/playhoot/api/geolocation"
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -42,6 +42,7 @@ type dependencies struct {
 	versions *MockversionHistoryReader
 	template *MocktemplateReader
 	grants   *MockresourceGrants
+	publish  *MockpublicationManager
 }
 
 // testPublicBaseURL is where the API is reached from outside in tests.
@@ -55,9 +56,9 @@ func newTestHandler(ctrl *gomock.Controller) (*Handler, dependencies) {
 		creator: NewMockgameCreator(ctrl), editor: NewMockdraftEditor(ctrl), reader: NewMockdraftReader(ctrl),
 		owner: NewMockaiLinkOwner(ctrl), status: NewMockaiLinkStatusReader(ctrl), resolver: NewMocklinkResolver(ctrl),
 		card: NewMockcardManager(ctrl), pub: NewMockpublisher(ctrl), versions: NewMockversionHistoryReader(ctrl), template: NewMocktemplateReader(ctrl),
-		grants: NewMockresourceGrants(ctrl),
+		grants: NewMockresourceGrants(ctrl), publish: NewMockpublicationManager(ctrl),
 	}
-	h := NewHandler(nil, deps.creator, deps.editor, deps.reader, AILinks{Owner: deps.owner, Status: deps.status, Resolver: deps.resolver, Grants: deps.grants, PublicBaseURL: testPublicBaseURL + "/", PublicWebBaseURL: testPublicWebBaseURL + "/"}, Cards{Card: deps.card, Publisher: deps.pub, Versions: deps.versions}, deps.template, geolocation.Resolver{})
+	h := NewHandler(nil, deps.creator, deps.editor, deps.reader, AILinks{Owner: deps.owner, Status: deps.status, Resolver: deps.resolver, Grants: deps.grants, PublicBaseURL: testPublicBaseURL + "/", PublicWebBaseURL: testPublicWebBaseURL + "/"}, Cards{Card: deps.card, Publisher: deps.pub, Versions: deps.versions, Publications: deps.publish}, deps.template, geolocation.Resolver{})
 	h.now = func() time.Time { return time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC) }
 	return h, deps
 }

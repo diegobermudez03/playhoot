@@ -170,7 +170,7 @@ PH.endpoint({
 PH.endpoint({
   id: 'PATCH:/v1/games/{g}', transport: 'http', access: 'account', status: 'implemented',
   name: 'Update game card',
-  summary: 'Edits a game\'s working card. H4 (T-402/T-403): visibility leaves this endpoint (publication is its own act); category, tags and the academic claim join it; edits never change the approved snapshot (P04§2).',
+  summary: 'Edits a game\'s working card: texts, the one category and the academic claim. An edit never changes the approved snapshot — reaching Discovery again is a new publication request (P04§2). The tags join it with T-403.',
   invokes: 'game.game-card', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
@@ -598,25 +598,25 @@ PH.endpoint({
   invokes: 'switch-current-version', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
-  id: 'POST:/v1/games/{g}/publication', transport: 'http', access: 'account', status: 'planned',
+  id: 'POST:/v1/games/{g}/publication', transport: 'http', access: 'account', status: 'implemented',
   name: 'Request publication',
   summary: 'Submits the version + card + assets combination for review; declaration_required or market_restricted (403) when the publish-games gate refuses.',
   invokes: 'request-publication', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
-  id: 'POST:/v1/games/{g}/unpublish', transport: 'http', access: 'account', status: 'planned',
+  id: 'POST:/v1/games/{g}/unpublish', transport: 'http', access: 'account', status: 'implemented',
   name: 'Unpublish game',
   summary: 'Withdraws the game from Discovery; private use and existing Sessions continue (P04§6).',
   invokes: 'withdraw-game', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
-  id: 'POST:/v1/games/{g}/republish', transport: 'http', access: 'account', status: 'planned',
+  id: 'POST:/v1/games/{g}/republish', transport: 'http', access: 'account', status: 'implemented',
   name: 'Republish game',
   summary: 'Offers the approved, unchanged combination again; no new review (D-046).',
   invokes: 'withdraw-game', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
-  id: 'POST:/v1/games/{g}/delete', transport: 'http', access: 'account', status: 'planned',
+  id: 'POST:/v1/games/{g}/delete', transport: 'http', access: 'account', status: 'implemented',
   name: 'Delete game',
   summary: 'Deletes one game; existing Sessions and other people\'s replays are untouched (P04§6).',
   invokes: 'withdraw-game', networkLimit: DEFAULT_LIMIT
@@ -670,13 +670,13 @@ PH.endpoint({
   invokes: 'compliance.read-place-requirements', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
-  id: 'GET:/admin/v1/reviews', transport: 'http', access: 'admin', status: 'planned',
+  id: 'GET:/admin/v1/reviews', transport: 'http', access: 'admin', status: 'implemented',
   name: 'Review queue',
   summary: 'Pending publication reviews (oldest first) and decided history, each with its submitted combination.',
   invokes: 'review-queue', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
-  id: 'POST:/admin/v1/reviews/{reviewUUID}/decide', transport: 'http', access: 'admin', status: 'planned',
+  id: 'POST:/admin/v1/reviews/{reviewUUID}/decide', transport: 'http', access: 'admin', status: 'implemented',
   name: 'Decide review',
   summary: 'Approves or denies the exact submitted combination; deny carries the note the creator reads (P04§4).',
   invokes: 'review-publication', networkLimit: DEFAULT_LIMIT
@@ -706,19 +706,19 @@ PH.endpoint({
   invokes: 'game.admin-featured-templates', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
-  id: 'GET:/admin/v1/games', transport: 'http', access: 'admin', status: 'planned',
+  id: 'GET:/admin/v1/games', transport: 'http', access: 'admin', status: 'implemented',
   name: 'Admin find games',
   summary: 'Finds any game by uuid, name or owner with its full state (the complete panel is H10).',
   invokes: 'game.admin-find-games', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
-  id: 'POST:/admin/v1/games/{g}/block', transport: 'http', access: 'admin', status: 'planned',
+  id: 'POST:/admin/v1/games/{g}/block', transport: 'http', access: 'admin', status: 'implemented',
   name: 'Block game',
   summary: 'Applies the administrative block with a reason (P04§6, P13§5).',
   invokes: 'block-game', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
-  id: 'POST:/admin/v1/games/{g}/unblock', transport: 'http', access: 'admin', status: 'planned',
+  id: 'POST:/admin/v1/games/{g}/unblock', transport: 'http', access: 'admin', status: 'implemented',
   name: 'Unblock game',
   summary: 'Lifts the administrative block as a new recorded measure.',
   invokes: 'block-game', networkLimit: DEFAULT_LIMIT

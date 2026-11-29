@@ -1,6 +1,7 @@
-// Domain: moderation (planned). Publication review core in the H4 design; measures and appeals in H9.
+// Domain: moderation. The publication review core and the game block are built (T-402);
+// automatic classification, the rest of the graduated measures and appeals arrive with H9.
 PH.domain({
-  id: 'moderation', parent: null, kind: 'traditional', status: 'planned',
+  id: 'moderation', parent: null, kind: 'traditional', status: 'implemented',
   name: 'Moderation',
   summary: 'Decisions about content and conduct: the publication review queue, graduated measures and appeal outcomes.',
   responsibilities: [
@@ -26,7 +27,7 @@ PH.domain({
   sources: ['P04§4', 'P13§1-6', 'P24§1', 'B: business rules']
 });
 
-// ---------- H4 (T-400 design): the publication review core. H9 completes the domain
+// ---------- H4: the publication review core, built by T-402. H9 completes the domain
 // (automatic classification, the other graduated measures, appeals, system actions).
 
 var REVIEW_LIFECYCLE = {
@@ -39,7 +40,7 @@ var REVIEW_LIFECYCLE = {
 };
 
 PH.table({
-  id: 'moderation.moderation_review_tasks', domain: 'moderation', status: 'planned',
+  id: 'moderation.moderation_review_tasks', domain: 'moderation', status: 'implemented',
   name: 'moderation_review_tasks',
   summary: 'The publication review queue: one task per submitted version + card + assets combination.',
   purpose: 'Never approved automatically, even saturated (P04§4, SPEC_MAP §18); the decision references the combination, game holds the snapshot.',
@@ -49,24 +50,29 @@ PH.table({
     { name: 'kind', type: 'text', note: 'publication (H9 adds more).' },
     { name: 'game_uuid', type: 'uuid', note: 'The judged game.' },
     { name: 'publication_uuid', type: 'uuid', note: 'The exact combination submitted.' },
+    { name: 'owner_uuid', type: 'uuid', note: 'The creator the outcome is told to, recorded at submission.' },
     { name: 'status', type: 'text', note: 'See lifecycle.' },
     { name: 'note', type: 'text', note: 'The note to the creator on a denial.' },
     { name: 'decided_by_user_uuid', type: 'uuid', note: 'The admin; empty until decided.' },
     { name: 'decided_at', type: 'timestamptz', note: 'Set once.' },
     { name: 'created_at', type: 'timestamptz', note: '' }
   ],
-  indexes: ['UNIQUE (uuid)', 'UNIQUE (publication_uuid)', 'partial (created_at) while PENDING (the queue)', '(game_uuid)'],
+  indexes: [
+    'UNIQUE (uuid)', 'UNIQUE (publication_uuid)', 'partial (created_at, id) while PENDING (the queue)',
+    '(game_uuid, id DESC)', 'partial (id DESC) while decided (the history page)'
+  ],
   history: 'Append-only decision columns (write-once) plus moderation_review_status_changes.',
   references: [
     { column: 'game_uuid', to: 'game game (external identifier)' },
     { column: 'publication_uuid', to: 'game publication (external identifier)' },
-    { column: 'decided_by_user_uuid', to: 'identity user' }
+    { column: 'decided_by_user_uuid', to: 'identity user' },
+    { column: 'owner_uuid', to: 'identity user' }
   ],
   lifecycle: REVIEW_LIFECYCLE
 });
 
 PH.table({
-  id: 'moderation.moderation_review_status_changes', domain: 'moderation', status: 'planned',
+  id: 'moderation.moderation_review_status_changes', domain: 'moderation', status: 'implemented',
   name: 'moderation_review_status_changes',
   summary: 'Every status a review task went through.',
   purpose: 'Append-only history.',
@@ -83,7 +89,7 @@ PH.table({
 });
 
 PH.table({
-  id: 'moderation.moderation_measures', domain: 'moderation', status: 'planned',
+  id: 'moderation.moderation_measures', domain: 'moderation', status: 'implemented',
   name: 'moderation_measures',
   summary: 'Every graduated measure decided, with reason and scope; H4 uses only block-game and unblock-game.',
   purpose: 'The decision record P13§6 asks for: reason, scope, duration when it applies, and later the appeal path (H9). Execution happens in the owning domain through orchestration.',
@@ -95,10 +101,12 @@ PH.table({
     { name: 'subject_uuid', type: 'uuid', note: '' },
     { name: 'reason_code', type: 'text', note: 'The kind shown to the affected person.' },
     { name: 'note', type: 'text', note: 'Internal detail; never shown.' },
+    { name: 'subject_owner_uuid', type: 'uuid', note: 'Who the measure restricts, so the notice reaches them.' },
     { name: 'decided_by_user_uuid', type: 'uuid', note: '' },
+    { name: 'idempotency_key', type: 'text', note: 'A retried request records one measure (T-402).' },
     { name: 'created_at', type: 'timestamptz', note: '' }
   ],
-  indexes: ['UNIQUE (uuid)', '(subject_kind, subject_uuid)'],
+  indexes: ['UNIQUE (uuid)', 'UNIQUE (subject_kind, subject_uuid, idempotency_key)', '(subject_kind, subject_uuid, id DESC)'],
   history: 'It is itself the history (append-only: an unblock is a new measure).',
   references: [
     { column: 'subject_uuid', to: 'game game (external identifier)' },
@@ -107,7 +115,7 @@ PH.table({
 });
 
 PH.operation({
-  id: 'moderation.submit-review', domain: 'moderation', kind: 'usecase', effect: 'write', status: 'planned',
+  id: 'moderation.submit-review', domain: 'moderation', kind: 'usecase', effect: 'write', status: 'implemented',
   name: 'SubmitReview',
   summary: 'Opens a PENDING review task for a submitted publication; supersession cancels the previous task of the game.',
   reads: ['moderation.moderation_review_tasks'],
@@ -115,14 +123,14 @@ PH.operation({
   rules: [
     'Private games never generate a task: only a publication request reaches here (P13§3).',
     'One PENDING task per game: submitting an update cancels the previous task (the publication row was superseded in game).',
-    'Idempotent by publication uuid.'
+    'Idempotent by publication uuid: the same combination opens one task.'
   ],
   lifecycle: REVIEW_LIFECYCLE,
   sources: ['P04§4', 'P13§3']
 });
 
 PH.operation({
-  id: 'moderation.decide-review', domain: 'moderation', kind: 'usecase', effect: 'write', status: 'planned',
+  id: 'moderation.decide-review', domain: 'moderation', kind: 'usecase', effect: 'write', status: 'implemented',
   name: 'DecideReview',
   summary: 'The admin approves or denies the exact submitted combination; deny carries a note to the creator.',
   reads: ['moderation.moderation_review_tasks'],
@@ -131,13 +139,14 @@ PH.operation({
     'Approving approves this combination only — not the next version nor a card edited afterwards (P04§4).',
     'Never automatic: a saturated queue pauses or communicates the wait, it does not approve (SPEC_MAP §18).',
     'The decision records actor and time; the reporter of anything is never told (P13§6).',
-    'Deciding an already-decided task is idempotent; a CANCELLED task refuses.'
+    'Deciding an already-decided task the same way is idempotent; another decision, or a cancelled task, conflicts.',
+    'The outcome notice (type discovery-review) is left on the moderation queue in the same transaction, keyed by the task.'
   ],
   sources: ['P04§4', 'P13§6']
 });
 
 PH.operation({
-  id: 'moderation.cancel-review', domain: 'moderation', kind: 'usecase', effect: 'write', status: 'planned',
+  id: 'moderation.cancel-review', domain: 'moderation', kind: 'usecase', effect: 'write', status: 'implemented',
   name: 'CancelReview',
   summary: 'Cancels a PENDING task whose request was superseded or withdrawn, or whose game was deleted or blocked.',
   reads: ['moderation.moderation_review_tasks'],
@@ -147,7 +156,7 @@ PH.operation({
 });
 
 PH.operation({
-  id: 'moderation.list-reviews', domain: 'moderation', kind: 'usecase', effect: 'read', status: 'planned',
+  id: 'moderation.list-reviews', domain: 'moderation', kind: 'usecase', effect: 'read', status: 'implemented',
   name: 'ListReviews',
   summary: 'The pending queue (oldest first) and the decided history, for the admin panel.',
   reads: ['moderation.moderation_review_tasks'],
@@ -158,7 +167,7 @@ PH.operation({
 });
 
 PH.operation({
-  id: 'moderation.record-measure', domain: 'moderation', kind: 'usecase', effect: 'write', status: 'planned',
+  id: 'moderation.record-measure', domain: 'moderation', kind: 'usecase', effect: 'write', status: 'implemented',
   name: 'RecordMeasure',
   summary: 'Records a block-game or unblock-game measure with reason and actor; the flow then executes it in game.',
   reads: ['moderation.moderation_measures'],

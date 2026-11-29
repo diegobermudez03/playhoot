@@ -11,10 +11,19 @@ const (
 	EventGameReady      = "game-ready"
 	EventGameEdited     = "game-edited"
 	EventSessionStarted = "session-started"
+
+	// EventPublicationRequested is a creator asking for a combination to
+	// be shown in Discovery, and EventPublicationDecided the review
+	// decision that landed on it.
+	EventPublicationRequested = "publication-requested"
+	EventPublicationDecided   = "publication-decided"
 )
 
 // EventTypes lists every event type ingestion accepts.
-var EventTypes = []string{EventGameCreated, EventGameReady, EventGameEdited, EventSessionStarted}
+var EventTypes = []string{
+	EventGameCreated, EventGameReady, EventGameEdited, EventSessionStarted,
+	EventPublicationRequested, EventPublicationDecided,
+}
 
 // ValidEventType reports whether t is a known event type.
 func ValidEventType(t string) bool {

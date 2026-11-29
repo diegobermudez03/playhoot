@@ -7,6 +7,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	composerreviewqueue "github.com/diegobermudez03/playhoot/composer/reviewqueue"
+	gamepublicationwf "github.com/diegobermudez03/playhoot/game/workflows/publication"
+	"github.com/diegobermudez03/playhoot/moderation"
+	"github.com/diegobermudez03/playhoot/moderation/usecases/recordmeasure"
+	"github.com/diegobermudez03/playhoot/moderation/workflows/reviewqueue"
+	"github.com/diegobermudez03/playhoot/orchestrator/gamepublication"
 	"log"
 	"net"
 	"net/http"
@@ -97,6 +103,8 @@ import (
 	"github.com/diegobermudez03/playhoot/orchestrator/stepup"
 	"github.com/diegobermudez03/playhoot/plan/usecases/freelimits"
 	"github.com/diegobermudez03/playhoot/plan/usecases/getuserlimits"
+	"github.com/diegobermudez03/playhoot/play/gametoolchain"
+	sessionmigration "github.com/diegobermudez03/playhoot/play/migration"
 	"github.com/diegobermudez03/playhoot/play/runtime/sandbox"
 	"github.com/diegobermudez03/playhoot/play/runtime/usecases/ownership"
 	"github.com/diegobermudez03/playhoot/play/runtime/usecases/simulategame"
@@ -104,10 +112,6 @@ import (
 	"github.com/diegobermudez03/playhoot/play/runtime/workflows/replayrecording"
 	"github.com/diegobermudez03/playhoot/play/session"
 	"github.com/diegobermudez03/playhoot/play/session/batches/reconcilesessions"
-	"github.com/diegobermudez03/playhoot/play/gametoolchain"
-	sessionmigration "github.com/diegobermudez03/playhoot/play/migration"
-	"github.com/diegobermudez03/playhoot/play/storage"
-	"github.com/diegobermudez03/playhoot/play/versions"
 	"github.com/diegobermudez03/playhoot/play/session/usecases/anonymizeuser"
 	"github.com/diegobermudez03/playhoot/play/session/usecases/checkadminjoin"
 	"github.com/diegobermudez03/playhoot/play/session/usecases/checklivesession"
@@ -121,11 +125,13 @@ import (
 	"github.com/diegobermudez03/playhoot/play/session/usecases/recordlimithits"
 	"github.com/diegobermudez03/playhoot/play/session/usecases/resolvejoincode"
 	"github.com/diegobermudez03/playhoot/play/session/usecases/storereplaychunk"
-	"github.com/diegobermudez03/playhoot/play/versions/workflows/previewlifecycle"
 	"github.com/diegobermudez03/playhoot/play/session/workflows/sessionlifecycle"
-	"github.com/diegobermudez03/playhoot/play/versions/workflows/versionbuilding"
+	"github.com/diegobermudez03/playhoot/play/storage"
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"github.com/diegobermudez03/playhoot/play/versions/usecases/listversions"
 	"github.com/diegobermudez03/playhoot/play/versions/usecases/readversionfacts"
+	"github.com/diegobermudez03/playhoot/play/versions/workflows/previewlifecycle"
+	"github.com/diegobermudez03/playhoot/play/versions/workflows/versionbuilding"
 	"github.com/diegobermudez03/playhoot/play/versions/workflows/versiondrafting"
 	"github.com/diegobermudez03/playhoot/utils/txqueue"
 	"github.com/joho/godotenv"
@@ -341,10 +347,13 @@ func run() error {
 	// Spend events are delivered from every domain queue; a domain whose
 	// queue is added later joins this list.
 	notificationsQueue := queues.Queue(notifications.QueueDomain)
+	// Moderation decides about content; the domain that owns the subject
+	// executes what it decides.
+	moderationQueue := queues.Queue(moderation.QueueDomain)
 	spendingestion.New(recordspend.New(db, budgetQueue)).Register(identityQueue, budgetQueue, notificationsQueue)
 	// Notify tasks are delivered from every domain queue, like spend events.
 	contacts := readcontact.New(db)
-	notificationdelivery.New(contacts, acceptances.New(db), acceptentry.New(db, notificationsQueue)).Register(identityQueue, budgetQueue, notificationsQueue)
+	notificationdelivery.New(contacts, acceptances.New(db), acceptentry.New(db, notificationsQueue)).Register(identityQueue, budgetQueue, notificationsQueue, moderationQueue)
 	// Delivery 1 sends through the simulated providers (same contract as the
 	// real ones); nothing leaves the machine.
 	resendProvider := emailproviders.NewResend(envVars.NotificationsWebhookSecret)
@@ -372,11 +381,14 @@ func run() error {
 	// them; a domain that starts emitting joins this list.
 	analyticsingestion.New(ingestevents.New(db)).Register(gameQueue, sessionQueue)
 	gameLifecycle := gamelifecycle.New(db, gameQueue)
+	reviewQueue := reviewqueue.New(db, moderationQueue)
+	gamePublications := gamepublicationwf.New(db, gameQueue)
 	gameCards := gamecard.New(db, store)
 	marketGate := marketgate.New(marketaccess.New(db))
 	gameOwnership := checkownership.New(db)
 	versionHistory := listversions.New(db)
 	gameAuthoring := gameauthoring.New(marketGate, gameLifecycle, editableVersions, versionDrafting, resourceLinks, previews, gameLifecycle, versionDrafting, gameCards, templates, chooseversion.New(db), gameOwnership, readversionfacts.New(db))
+	gamePublishing := gamepublication.New(marketGate, readversionfacts.New(db), gamePublications, reviewQueue, recordmeasure.New(db, moderationQueue))
 	gameAuthoringReads := composergameauthoring.New(editableVersions, versionDrafting, resourceLinks, simulategame.New(sandboxHost, keepsimulationresults.New(db)), gameCards, templates, templatecatalog.New(), gameOwnership, versionHistory)
 	owners := ownership.New(checklivesession.New(db))
 	replayRecorder := replayrecording.New(storereplaychunk.New(db, store), envVars.Replay)
@@ -459,13 +471,16 @@ func run() error {
 		marketGate,
 		api.Games{Previews: previews, Creator: gameAuthoring, Editor: gameAuthoring, Reader: gameAuthoringReads, AILinks: apigames.AILinks{
 			Owner: gameAuthoring, Status: gameAuthoringReads, Resolver: resourceLinks, Grants: resourcegrants.New(db), Guide: readsdkguide.New(envVars.GameToolchainDir, toolchain), PublicBaseURL: envVars.PublicAPIBaseURL, PublicWebBaseURL: envVars.PublicWebBaseURL,
-		}, Cards: apigames.Cards{Card: gameCards, Publisher: gameAuthoring, Versions: gameAuthoringReads}},
+		}, Cards: apigames.Cards{Card: gameCards, Publisher: gameAuthoring, Versions: gameAuthoringReads, Publications: gamePublishing}},
 		api.AI{Server: aiAuthorization},
 		api.Queues{Reader: composerdeadtasks.New(queues), Manager: orchestratordeadtasks.New(queues)},
 		secondFactor,
 		api.Compliance{
 			Declarations: marketaccess.New(db), Acceptances: acceptances.New(db),
 			MarketRules: marketrules.New(db), Texts: admintexts.New(db),
+		},
+		api.Moderation{
+			Queue: composerreviewqueue.New(reviewQueue, gamePublications), Decider: gamePublishing, Games: gamePublications,
 		},
 		api.Plan{FreeLimits: freelimits.New(db)},
 		api.Budget{Status: budgetstatus.New(db), Controls: costControls},

@@ -58,16 +58,31 @@ func (mr *MockupdateCardRepoMockRecorder) FindGame(ctx, tx, gameUUID, lock any) 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindGame", reflect.TypeOf((*MockupdateCardRepo)(nil).FindGame), ctx, tx, gameUUID, lock)
 }
 
-// UpdateTexts mocks base method.
-func (m *MockupdateCardRepo) UpdateTexts(ctx context.Context, tx *gorm.DB, game repo.CardGame, name, description string, at time.Time) error {
+// FindLiveCategory mocks base method.
+func (m *MockupdateCardRepo) FindLiveCategory(ctx context.Context, tx *gorm.DB, slug string) (*repo.Category, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UpdateTexts", ctx, tx, game, name, description, at)
+	ret := m.ctrl.Call(m, "FindLiveCategory", ctx, tx, slug)
+	ret0, _ := ret[0].(*repo.Category)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// FindLiveCategory indicates an expected call of FindLiveCategory.
+func (mr *MockupdateCardRepoMockRecorder) FindLiveCategory(ctx, tx, slug any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindLiveCategory", reflect.TypeOf((*MockupdateCardRepo)(nil).FindLiveCategory), ctx, tx, slug)
+}
+
+// UpdateCard mocks base method.
+func (m *MockupdateCardRepo) UpdateCard(ctx context.Context, tx *gorm.DB, game repo.CardGame, name, description string, categoryID *uint, academic bool, at time.Time) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateCard", ctx, tx, game, name, description, categoryID, academic, at)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
-// UpdateTexts indicates an expected call of UpdateTexts.
-func (mr *MockupdateCardRepoMockRecorder) UpdateTexts(ctx, tx, game, name, description, at any) *gomock.Call {
+// UpdateCard indicates an expected call of UpdateCard.
+func (mr *MockupdateCardRepoMockRecorder) UpdateCard(ctx, tx, game, name, description, categoryID, academic, at any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateTexts", reflect.TypeOf((*MockupdateCardRepo)(nil).UpdateTexts), ctx, tx, game, name, description, at)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateCard", reflect.TypeOf((*MockupdateCardRepo)(nil).UpdateCard), ctx, tx, game, name, description, categoryID, academic, at)
 }

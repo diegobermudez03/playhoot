@@ -1,8 +1,8 @@
 package gamelifecycle
 
 import (
-	"github.com/diegobermudez03/playhoot/utils/txqueue"
 	"context"
+	"github.com/diegobermudez03/playhoot/utils/txqueue"
 	"sync"
 	"testing"
 	"time"

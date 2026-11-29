@@ -4,8 +4,8 @@
 package games
 
 import (
-	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"io"
 	"net/http"
 	"strings"
@@ -25,7 +25,7 @@ import (
 	"github.com/diegobermudez03/playhoot/play/runtime"
 )
 
-//go:generate mockgen -package=games -destination=handler_mock_test.go . gameCreator,draftEditor,draftReader,aiLinkOwner,aiLinkStatusReader,linkResolver,resourceGrants,cardManager,publisher,versionHistoryReader,templateReader
+//go:generate mockgen -package=games -destination=handler_mock_test.go . gameCreator,draftEditor,draftReader,aiLinkOwner,aiLinkStatusReader,linkResolver,resourceGrants,cardManager,publisher,publicationManager,versionHistoryReader,templateReader
 
 // authorizer is Identity's coarse authorization.
 type authorizer interface {
@@ -125,6 +125,7 @@ func (h *Handler) RESTRoutes() []routing.Route {
 	edit := auth.Require(h.authorizer, identity.OperationEditGame)
 	create := auth.Require(h.authorizer, identity.OperationCreateGame)
 	manageVersions := auth.Require(h.authorizer, identity.OperationManageGameVersions)
+	publish := auth.Require(h.authorizer, identity.OperationPublishGame)
 	return []routing.Route{
 		{Pattern: "POST /v1/games", Handler: h.handleCreateGame, Authorization: create},
 		{Pattern: "GET /v1/games", Handler: h.handleListGames, Authorization: edit},
@@ -137,6 +138,10 @@ func (h *Handler) RESTRoutes() []routing.Route {
 		{Pattern: "POST /v1/games/{gameUUID}/versions/finish", Handler: h.handleFinishVersion, Authorization: manageVersions},
 		{Pattern: "GET /v1/games/{gameUUID}/versions", Handler: h.handleListGameVersions, Authorization: manageVersions},
 		{Pattern: "PUT /v1/games/{gameUUID}/versions/current", Handler: h.handleChooseVersion, Authorization: manageVersions},
+		{Pattern: "POST /v1/games/{gameUUID}/publication", Handler: h.handleRequestPublication, Authorization: publish},
+		{Pattern: "POST /v1/games/{gameUUID}/unpublish", Handler: h.handleUnpublishGame, Authorization: publish},
+		{Pattern: "POST /v1/games/{gameUUID}/republish", Handler: h.handleRepublishGame, Authorization: publish},
+		{Pattern: "POST /v1/games/{gameUUID}/delete", Handler: h.handleDeleteGame, Authorization: publish},
 		{Pattern: "POST /v1/games/{gameUUID}/editions", Handler: h.handleOpenEdition, Authorization: edit},
 		{Pattern: "GET /v1/games/{gameUUID}/draft", Handler: h.handleReadDraft, Authorization: edit},
 		{Pattern: "POST /v1/games/{gameUUID}/draft/changes", Handler: h.handleApplyDraftChanges, Authorization: edit},

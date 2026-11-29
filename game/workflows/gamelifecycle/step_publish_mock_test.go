@@ -177,20 +177,6 @@ func (mr *MockpublishRepoMockRecorder) LockRelease(ctx, tx, releaseUUID any) *go
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LockRelease", reflect.TypeOf((*MockpublishRepo)(nil).LockRelease), ctx, tx, releaseUUID)
 }
 
-// MarkFirstPublication mocks base method.
-func (m *MockpublishRepo) MarkFirstPublication(ctx context.Context, tx *gorm.DB, game repo.OwnedGame, at time.Time) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "MarkFirstPublication", ctx, tx, game, at)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// MarkFirstPublication indicates an expected call of MarkFirstPublication.
-func (mr *MockpublishRepoMockRecorder) MarkFirstPublication(ctx, tx, game, at any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MarkFirstPublication", reflect.TypeOf((*MockpublishRepo)(nil).MarkFirstPublication), ctx, tx, game, at)
-}
-
 // NextReleaseSequence mocks base method.
 func (m *MockpublishRepo) NextReleaseSequence(ctx context.Context, tx *gorm.DB, gameID uint) (int64, error) {
 	m.ctrl.T.Helper()

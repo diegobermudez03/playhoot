@@ -22,6 +22,7 @@ var (
 // need an authorization instead and have no age.
 var AdultFunctions = map[compliance.Function]bool{
 	compliance.FunctionCreateGames:    true,
+	compliance.FunctionPublishGames:   true,
 	compliance.FunctionSubscribe:      true,
 	compliance.FunctionTeach:          true,
 	compliance.FunctionInteractiveUse: true,

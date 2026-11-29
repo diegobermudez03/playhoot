@@ -25,6 +25,7 @@ type repoAPI interface {
 	LockGame(ctx context.Context, tx *gorm.DB, gameUUID string) (*OwnedGame, error)
 	SetChosenVersion(ctx context.Context, tx *gorm.DB, gameID uint, versionUUID *string, at time.Time) error
 	RecordChoice(ctx context.Context, tx *gorm.DB, gameID uint, versionUUID *string, byUserUUID *string, at time.Time) error
+	RecomputeOffering(ctx context.Context, tx *gorm.DB, gameID uint, versionUUID *string, at time.Time) error
 }
 
 // OwnedGame is the Game the choice is recorded on.
@@ -46,8 +47,8 @@ var (
 
 // Service is Game Management's version-choice use case.
 type Service struct {
-	repo    repoAPI
-	now     func() time.Time
+	repo repoAPI
+	now  func() time.Time
 }
 
 // New constructs a Service writing to db.
@@ -127,6 +128,12 @@ func (s *Service) recordInTx(ctx context.Context, tx *gorm.DB, owner uuid.UUID, 
 		return game.VersionChoice{}, err
 	}
 	if err := s.repo.RecordChoice(ctx, tx, owned.ID, versionUUID, by, at); err != nil {
+		return game.VersionChoice{}, err
+	}
+	// The offering follows the choice: a chosen version that was approved
+	// is shown again without a new review, and one still under review
+	// leaves the previously approved combination where it was.
+	if err := s.repo.RecomputeOffering(ctx, tx, owned.ID, versionUUID, at); err != nil {
 		return game.VersionChoice{}, err
 	}
 	return game.VersionChoice{Outcome: game.VersionChosen, ChosenVersionUUID: valueOf(versionUUID), ChangedAt: at}, nil

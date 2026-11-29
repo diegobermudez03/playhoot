@@ -8,6 +8,7 @@ import (
 	compliancemigrations "github.com/diegobermudez03/playhoot/compliance/migration"
 	gamemigrations "github.com/diegobermudez03/playhoot/game/migration"
 	identitymigrations "github.com/diegobermudez03/playhoot/identity/migration"
+	moderationmigrations "github.com/diegobermudez03/playhoot/moderation/migration"
 	notificationsmigrations "github.com/diegobermudez03/playhoot/notifications/migration"
 	planmigrations "github.com/diegobermudez03/playhoot/plan/migration"
 	sessionmigrations "github.com/diegobermudez03/playhoot/play/migration"
@@ -25,6 +26,10 @@ func PostgresMigrate(db *gorm.DB) error {
 
 	if err := identitymigrations.Migrate(db); err != nil {
 		return fmt.Errorf("migrating identity pkg: %w", err)
+	}
+
+	if err := moderationmigrations.Migrate(db); err != nil {
+		return fmt.Errorf("migrating moderation pkg: %w", err)
 	}
 
 	if err := compliancemigrations.Migrate(db); err != nil {

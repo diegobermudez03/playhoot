@@ -138,10 +138,10 @@ func (m *Manager) createGameInTx(ctx context.Context, tx *gorm.DB, ownerUUID str
 
 	now := m.now().UTC().Truncate(time.Microsecond)
 	newGame := internalrepo.NewGame{
-		UUID:       m.newUUID(),
-		OwnerUUID:  ownerUUID,
-		Name:       name,
-		CreatedAt:  now,
+		UUID:      m.newUUID(),
+		OwnerUUID: ownerUUID,
+		Name:      name,
+		CreatedAt: now,
 	}
 	gameID, err := m.createGameRepo.CreateGame(ctx, tx, newGame)
 	if err != nil {

@@ -93,7 +93,9 @@ func (m *Manager) openEditionInTx(ctx context.Context, tx *gorm.DB, owner uuid.U
 	if request != nil {
 		return m.replayEdition(ctx, tx, request, base)
 	}
-	if owned.PublishedAt == nil || base == nil {
+	// A finished version is what a new edition starts from; being public
+	// is a separate matter and no longer a condition here.
+	if base == nil {
 		return game.Edition{Outcome: game.EditionNotPublished}, nil
 	}
 	open, err := m.openEditionRepo.FindLatestEditionInStatus(ctx, tx, owned.ID, string(edition.Editing))

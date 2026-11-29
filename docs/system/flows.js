@@ -114,7 +114,7 @@ PH.flow({
   sources: ['P04§3', 'P04§5']
 });
 PH.flow({
-  id: 'request-publication', status: 'planned', coordinator: 'orchestrator', effect: 'write',
+  id: 'request-publication', status: 'implemented', coordinator: 'orchestrator', effect: 'write',
   name: 'Request publication',
   summary: 'Submits a specific version + card + assets combination for review, behind the adult-function gate; Discovery keeps offering the previously approved one meanwhile (P04§4).',
   steps: [
@@ -129,13 +129,14 @@ PH.flow({
   sources: ['P04§4', 'P02§1', 'P19§1']
 });
 PH.flow({
-  id: 'review-publication', status: 'planned', coordinator: 'orchestrator', effect: 'write',
+  id: 'review-publication', status: 'implemented', coordinator: 'orchestrator', effect: 'write',
   name: 'Review publication',
   summary: 'The admin approves or denies the exact submitted combination; the outcome lands in game and the creator is notified (P04§4, P31§4). Never automatic, even saturated.',
   steps: [
-    { n: 1, domain: 'moderation', operation: 'moderation.decide-review', when: 'always: the admin decides, with a note on a denial', onFailure: 'Propagate; the task stays pending.' },
-    { n: 2, domain: 'game', operation: 'game.apply-review-decision', when: 'always: approval recomputes the offering (the previously approved combination stops being shown only now); a game deleted, withdrawn or blocked meanwhile answers moot and the task lands CANCELLED', onFailure: 'Retry with the same decision completes this step (idempotent by publication uuid).' },
-    { n: 3, domain: 'notifications', operation: 'notifications.accept-entry', when: 'the notify task (type discovery-review, left on the moderation queue by step 1 with the outcome and the denial note) is delivered', onFailure: 'The queue retries; the decision is already in force.' }
+    { n: 1, domain: 'game', operation: 'game.admin-find-games', when: 'always: the judged game is read first, because a game deleted or blocked while the request waited leaves nothing to decide', onFailure: 'Propagate; nothing was decided.' },
+    { n: 2, domain: 'moderation', operation: 'moderation.decide-review', when: 'the game is still there: the admin decides, with a note on a denial. A moot one is cancelled instead (moderation.cancel-review)', onFailure: 'Propagate; the task stays pending.' },
+    { n: 3, domain: 'game', operation: 'game.apply-review-decision', when: 'always: approval recomputes the offering (the previously approved combination stops being shown only now); a game that died meanwhile answers moot and the combination lands CANCELLED', onFailure: 'Retry with the same decision completes this step (idempotent by publication uuid).' },
+    { n: 4, domain: 'notifications', operation: 'notifications.accept-entry', when: 'the notify task (type discovery-review, left on the moderation queue by step 2 with the outcome and the denial note) is delivered', onFailure: 'The queue retries; the decision is already in force.' }
   ],
   persistence: 'queue',
   idempotency: 'The decision is idempotent by publication uuid; the notify task is keyed by the review task, so retries never duplicate the notification.',
@@ -143,7 +144,7 @@ PH.flow({
   sources: ['P04§4', 'P13§6', 'P31§4']
 });
 PH.flow({
-  id: 'withdraw-game', status: 'planned', coordinator: 'orchestrator', effect: 'write',
+  id: 'withdraw-game', status: 'implemented', coordinator: 'orchestrator', effect: 'write',
   name: 'Unpublish, republish or delete game',
   summary: 'Three distinct acts (P04§6): the owner withdraws the game from Discovery, offers the approved combination again, or deletes the game. None of them interrupts existing Sessions or deletes other people\'s replays.',
   steps: [
@@ -157,14 +158,15 @@ PH.flow({
   sources: ['P04§5-6', 'P02§11']
 });
 PH.flow({
-  id: 'block-game', status: 'planned', coordinator: 'orchestrator', effect: 'write',
+  id: 'block-game', status: 'implemented', coordinator: 'orchestrator', effect: 'write',
   name: 'Administrative block of a game',
   summary: 'The admin blocks or unblocks a game for a security or content problem: a measure with its own scope, distinct from unpublish and delete (P04§6). The owner is notified as a service restriction; appeals arrive with H9.',
   steps: [
-    { n: 1, domain: 'moderation', operation: 'moderation.record-measure', when: 'always: the decision is recorded with reason, scope and actor (P13§6)', onFailure: 'Propagate; nothing executed.' },
-    { n: 2, domain: 'game', operation: 'game.apply-block', when: 'always: out of Discovery, no new Sessions for anyone, no publication requests, no template copies; existing Sessions are not interrupted (stopping one is an H9 measure)', onFailure: 'Retry with the measure uuid completes it (idempotent).' },
-    { n: 3, domain: 'moderation', operation: 'moderation.cancel-review', when: 'a block cancelled a pending review of the game', onFailure: 'Retry; the moot guard covers it.' },
-    { n: 4, domain: 'notifications', operation: 'notifications.accept-entry', when: 'the notify task (type discovery-restriction, necessary, left on the moderation queue by step 1) is delivered to the owner', onFailure: 'The queue retries; the block is already in force.' }
+    { n: 1, domain: 'game', operation: 'game.admin-find-games', when: 'always: the game and its owner, so the measure knows whom it restricts', onFailure: 'Propagate; nothing was recorded.' },
+    { n: 2, domain: 'moderation', operation: 'moderation.record-measure', when: 'the game exists: the decision is recorded with reason, scope and actor, and leaves the owner notice (P13§6)', onFailure: 'Propagate; nothing executed.' },
+    { n: 3, domain: 'game', operation: 'game.apply-block', when: 'always: out of Discovery, no new Sessions for anyone, no publication requests, no template copies; existing Sessions are not interrupted (stopping one is an H9 measure)', onFailure: 'Retry with the measure uuid completes it (idempotent).' },
+    { n: 4, domain: 'moderation', operation: 'moderation.cancel-review', when: 'a block cancelled a pending review of the game', onFailure: 'Retry; the moot guard covers it.' },
+    { n: 5, domain: 'notifications', operation: 'notifications.accept-entry', when: 'the notify task (type discovery-restriction, necessary, left on the moderation queue by step 2) is delivered to the owner', onFailure: 'The queue retries; the block is already in force.' }
   ],
   persistence: 'queue',
   idempotency: 'Each measure executes once (game records the measure uuid); blocking a blocked game appends nothing.',
@@ -666,13 +668,13 @@ PH.flow({
   sources: ['P13§6', 'P14§4']
 });
 PH.flow({
-  id: 'review-queue', status: 'planned', coordinator: 'composer', effect: 'read',
+  id: 'review-queue', status: 'implemented', coordinator: 'composer', effect: 'read',
   name: 'Publication review queue',
   summary: 'The admin\'s pending reviews (oldest first) and decided history, each joined with the exact submitted combination: snapshot card, images through signed URLs, version facts and the game\'s current state (deleted or withdrawn tasks read as moot). Detailed by the H4 design (T-400).',
   steps: [
     { n: 1, domain: 'moderation', operation: 'moderation.list-reviews', when: 'always', onFailure: 'Propagate.' },
     { n: 2, domain: 'game', operation: 'game.admin-find-games', when: 'always: each task\'s publication snapshot, image URLs and game state join the row', onFailure: 'A task whose game cannot be read is shown with what moderation has and marked unreadable.' },
-    { n: 3, domain: 'play.versions', operation: 'play.versions.read-version-facts', when: 'opening one task: the submitted version\'s facts beside the snapshot', onFailure: 'The detail renders without them and says so.' }
+    { n: 3, domain: 'play.versions', operation: 'play.versions.read-version-facts', when: 'H4 (planned, T-407): the live version read of the detail view. The list needs none: the snapshot froze the facts at submission', onFailure: 'The detail renders without them and says so.' }
   ],
   persistence: 'none',
   idempotency: 'Read only.',

@@ -38,7 +38,7 @@ PH.table({
     { name: 'id', type: 'bigserial', note: '' },
     { name: 'country', type: 'text', note: 'ISO 3166-1 alpha-2 constant.' },
     { name: 'subdivision', type: 'text', note: 'State or province when thresholds differ; empty means the whole country.' },
-    { name: 'function', type: 'text', note: 'Constant: create-games, subscribe, teach, minor-class-participation, minor-family-participation, interactive-use.' },
+    { name: 'function', type: 'text', note: 'Constant: create-games, publish-games, subscribe, teach, minor-class-participation, minor-family-participation, interactive-use.' },
     { name: 'enabled', type: 'boolean', note: '' },
     { name: 'min_age', type: 'int', note: 'Declared-age threshold for adult functions (18/19/21 per P35§3).' },
     { name: 'conditions_note', type: 'text', note: 'Pending operator conditions that keep it disabled (e.g. AAIP, Peru representation).' },
@@ -144,7 +144,7 @@ PH.operation({
     'A known minority signal binds even against an adult declaration.',
     'From a disabled market only public information is reachable; language never widens coverage.',
     'The refusal reason is a service restriction message, never legal advice.',
-    'H4 (planned, T-402): the matrix gains the function publish-games — publishing and offering templates are one adult function (P02§1) — seeded like create-games in the open markets (migration edited in place).'
+    'The matrix carries the function publish-games — publishing and offering templates are one adult function (P02§1) — seeded like create-games in the open markets.'
   ],
   sources: ['P35§1-5', 'P21§6', 'P19§1', 'P02§1']
 });

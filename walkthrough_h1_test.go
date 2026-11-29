@@ -42,6 +42,7 @@ import (
 	"github.com/diegobermudez03/playhoot/identity/usecases/readcontact"
 	"github.com/diegobermudez03/playhoot/identity/usecases/secondfactor"
 	"github.com/diegobermudez03/playhoot/identity/workflows/accountlogin"
+	"github.com/diegobermudez03/playhoot/moderation"
 	"github.com/diegobermudez03/playhoot/notifications"
 	"github.com/diegobermudez03/playhoot/notifications/emailproviders"
 	"github.com/diegobermudez03/playhoot/notifications/usecases/acceptentry"
@@ -56,9 +57,9 @@ import (
 	"github.com/diegobermudez03/playhoot/orchestrator/spendingestion"
 	"github.com/diegobermudez03/playhoot/orchestrator/stepup"
 	"github.com/diegobermudez03/playhoot/play/session"
-	"github.com/diegobermudez03/playhoot/play/versions"
-	"github.com/diegobermudez03/playhoot/play/storage"
 	"github.com/diegobermudez03/playhoot/play/session/workflows/sessionlifecycle"
+	"github.com/diegobermudez03/playhoot/play/storage"
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"github.com/diegobermudez03/playhoot/utils"
 	"github.com/diegobermudez03/playhoot/utils/txqueue"
 )
@@ -102,9 +103,9 @@ var (
 // h1System is the H1 part of main's wiring over one database. Building it
 // again over the same database is a process restart.
 type h1System struct {
-	db                                               *gorm.DB
-	queues                                           *txqueue.Registry
-	identityQ, budgetQ, notificationsQ, gameQ, sessQ, versionsQ *txqueue.Queue
+	db                                                                       *gorm.DB
+	queues                                                                   *txqueue.Registry
+	identityQ, budgetQ, notificationsQ, gameQ, sessQ, versionsQ, moderationQ *txqueue.Queue
 
 	admit        *admitwork.Service
 	settle       *settlework.Service
@@ -137,6 +138,7 @@ func wireH1(t *testing.T, db *gorm.DB, resend, ses *emailproviders.Simulated) *h
 	s.gameQ = s.queues.Queue(game.QueueDomain)
 	s.sessQ = s.queues.Queue(session.QueueDomain)
 	s.versionsQ = s.queues.Queue(versions.QueueDomain)
+	s.moderationQ = s.queues.Queue(moderation.QueueDomain)
 
 	var err error
 	s.secondFactor, err = secondfactor.New(db, walkthroughTotpKey, walkthroughAccessKey)
@@ -155,7 +157,7 @@ func wireH1(t *testing.T, db *gorm.DB, resend, ses *emailproviders.Simulated) *h
 
 	contacts := readcontact.New(db)
 	s.delivery = notificationdelivery.New(contacts, acceptances.New(db), acceptentry.New(db, s.notificationsQ))
-	s.delivery.Register(s.identityQ, s.budgetQ, s.notificationsQ)
+	s.delivery.Register(s.identityQ, s.budgetQ, s.notificationsQ, s.moderationQ)
 	s.sender, err = sendemail.New(db, s.notificationsQ, walkthroughUnsubscribe, sendemail.Links{
 		OpenURL: "http://localhost:5173/notifications", UnsubscribeURL: "http://localhost:8080/v1/email/unsubscribe/",
 	}, resend, ses)
@@ -182,7 +184,7 @@ func (s *h1System) drain(t *testing.T) {
 	t.Helper()
 	for range 100 {
 		total := 0
-		for _, q := range []*txqueue.Queue{s.identityQ, s.budgetQ, s.notificationsQ, s.gameQ, s.sessQ, s.versionsQ} {
+		for _, q := range []*txqueue.Queue{s.identityQ, s.budgetQ, s.notificationsQ, s.gameQ, s.sessQ, s.versionsQ, s.moderationQ} {
 			n, err := q.ProcessDue(context.Background())
 			require.NoError(t, err)
 			total += n

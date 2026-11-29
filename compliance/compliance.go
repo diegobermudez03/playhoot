@@ -15,6 +15,9 @@ type Function string
 const (
 	// FunctionCreateGames is creating, editing and publishing games.
 	FunctionCreateGames Function = "create-games"
+	// FunctionPublishGames is offering a game publicly: asking for its
+	// publication in Discovery and allowing its reuse as a template.
+	FunctionPublishGames Function = "publish-games"
 	// FunctionSubscribe is subscribing and purchasing.
 	FunctionSubscribe Function = "subscribe"
 	// FunctionTeach is running classes.
@@ -32,7 +35,7 @@ const (
 
 // Functions lists every Function.
 var Functions = []Function{
-	FunctionCreateGames, FunctionSubscribe, FunctionTeach,
+	FunctionCreateGames, FunctionPublishGames, FunctionSubscribe, FunctionTeach,
 	FunctionMinorClassParticipation, FunctionMinorFamilyParticipation, FunctionInteractiveUse,
 }
 

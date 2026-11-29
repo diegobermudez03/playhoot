@@ -33,7 +33,6 @@ type publishRepo interface {
 	CompleteRelease(ctx context.Context, tx *gorm.DB, releaseID uint, languages []byte, at time.Time) (bool, error)
 	AbandonRelease(ctx context.Context, tx *gorm.DB, releaseID uint, reason string, at time.Time) (bool, error)
 	ChangeEditionStatus(ctx context.Context, tx *gorm.DB, editionID uint, from string, to string, publishedAt *time.Time, at time.Time) (bool, error)
-	MarkFirstPublication(ctx context.Context, tx *gorm.DB, game internalrepo.OwnedGame, at time.Time) error
 }
 
 var (
@@ -272,9 +271,6 @@ func (m *Manager) completeInTx(ctx context.Context, tx *gorm.DB, releaseUUID str
 		monitoring.Alert(ctx, "game release's edition is not open any more")
 		return lifecycleEnd{}, fmt.Errorf("release %s: edition %s is not open", releaseUUID, release.EditionUUID)
 	}
-	if err := m.publishRepo.MarkFirstPublication(ctx, tx, *owned, now); err != nil {
-		return lifecycleEnd{}, err
-	}
 	if _, err := m.publishRepo.CompleteRelease(ctx, tx, release.ID, languages, now); err != nil {
 		return lifecycleEnd{}, err
 	}
@@ -330,7 +326,7 @@ func (m *Manager) ownedGame(ctx context.Context, tx *gorm.DB, gameUUID string, o
 func publicRelease(record internalrepo.ReleaseRecord) game.Release {
 	return game.Release{
 		UUID: record.UUID, GameUUID: record.GameUUID, Sequence: record.Sequence, VersionUUID: record.EditionUUID,
-		Revision: record.Revision,
+		Revision:    record.Revision,
 		CompletedAt: record.CompletedAt, AbandonedAt: record.AbandonedAt,
 	}
 }
