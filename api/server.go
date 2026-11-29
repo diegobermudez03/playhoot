@@ -98,7 +98,7 @@ func NewServer(authorizer authorizer, guests guestCreator, operations operationL
 		apiqueues.NewHandler(authorizer, queues.Reader, queues.Manager),
 		apisecondfactor.NewHandler(authorizer, secondFactor),
 		apicompliance.NewHandler(authorizer, compliance.Declarations, compliance.Acceptances, compliance.MarketRules, compliance.Texts, compliance.Requirements),
-		apidiscovery.NewHandler(authorizer, discovery.Catalog, discovery.TaxonomyReads, discovery.TaxonomyChanges),
+		apidiscovery.NewHandler(authorizer, discovery.Catalog, discovery.TaxonomyReads, discovery.TaxonomyChanges, discovery.Featured),
 		apimoderation.NewHandler(authorizer, moderation.Queue, moderation.Decider, moderation.Games),
 		apiplan.NewHandler(authorizer, plan.FreeLimits),
 		apibudget.NewHandler(authorizer, budget.Status, budget.Controls),

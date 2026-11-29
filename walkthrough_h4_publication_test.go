@@ -9,7 +9,9 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/diegobermudez03/playhoot/compliance"
+	"github.com/diegobermudez03/playhoot/compliance/usecases/acceptances"
 	"github.com/diegobermudez03/playhoot/game"
+	"github.com/diegobermudez03/playhoot/game/usecases/managetemplate"
 	gamepublicationwf "github.com/diegobermudez03/playhoot/game/workflows/publication"
 	"github.com/diegobermudez03/playhoot/moderation"
 	"github.com/diegobermudez03/playhoot/moderation/usecases/recordmeasure"
@@ -48,7 +50,7 @@ func TestH4Publication(t *testing.T) {
 	moderationQ := s.moderationQ
 	reviews := reviewqueue.New(db, moderationQ)
 	publications := gamepublicationwf.New(db, s.gameQ)
-	flows := gamepublication.New(stubGate{}, stubFacts{}, publications, reviews, recordmeasure.New(db, moderationQ))
+	flows := gamepublication.New(stubGate{}, stubFacts{}, publications, reviews, recordmeasure.New(db, moderationQ), managetemplate.New(db, s.gameQ), acceptances.New(db))
 
 	creator := s.signIn(t, "Ana")
 	admin := s.signIn(t, "Admin")

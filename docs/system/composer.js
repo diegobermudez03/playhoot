@@ -52,9 +52,10 @@ PH.flow({
 PH.flow({
   id: 'browse-game-templates', status: 'implemented', coordinator: 'composer', effect: 'read',
   name: 'Browse and inspect templates',
-  summary: 'Featured and searched templates, and a template\'s card, manifest and files (never its code). The catalog behind it is a stub that returns empty lists today; H4 (T-404) backs it with the featured-template selection and the Discovery search\'s template filter (D-047/D-048).',
+  summary: 'Featured and searched templates, and a template\'s card, manifest and files (never its code). It reads game\'s one catalog: the featured selection and the Discovery search with its template filter forced on, so it never reaches a game nobody may copy (D-047/D-048/D-055).',
   steps: [
-    { n: 1, domain: 'game', operation: 'game.find-template', when: 'inspecting or copying a specific template', onFailure: 'Stop with not_found.' }
+    { n: 1, domain: 'game', operation: 'game.search-discovery', when: 'browsing: the featured selection and the categories that hold templates', onFailure: 'Propagate; an empty catalog answers honestly empty.' },
+    { n: 2, domain: 'game', operation: 'game.find-template', when: 'inspecting or copying a specific template', onFailure: 'Stop with not_found.' }
   ],
   persistence: 'none', idempotency: 'n/a (read-only)', compensation: 'none',
   sources: ['B: search', 'P14§2']

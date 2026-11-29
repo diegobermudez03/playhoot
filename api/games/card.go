@@ -45,6 +45,8 @@ type Cards struct {
 	Publisher    publisher
 	Versions     versionHistoryReader
 	Publications publicationManager
+	Templates    templateGranter
+	MyGames      myGamesReader
 }
 
 const (

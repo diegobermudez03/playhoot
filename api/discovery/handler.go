@@ -1,8 +1,7 @@
-// Package discovery is the route group of the public catalog: the sections,
-// the search, the vocabularies, one game's public card and the address feed
-// the dynamic sitemap section reads. Every endpoint here answers a caller
-// with no identity at all; a signed one is recognized so their recently
-// played games can be shown.
+// Package discovery is the route group of the public catalog and of the
+// administrative vocabularies and featured-template selection behind it.
+// Every public endpoint here answers a caller with no identity at all; a
+// signed one is recognized so their recently played games can be shown.
 package discovery
 
 import (
@@ -22,7 +21,7 @@ import (
 	"github.com/diegobermudez03/playhoot/logging"
 )
 
-//go:generate mockgen -package=discovery -destination=handler_mock_test.go . catalogReader,taxonomyReader,taxonomyChanger
+//go:generate mockgen -package=discovery -destination=handler_mock_test.go . catalogReader,taxonomyReader,taxonomyChanger,featuredTemplates
 
 // authorizer resolves the caller of a request.
 type authorizer interface {
@@ -65,11 +64,12 @@ type Handler struct {
 	catalog    catalogReader
 	taxonomy   taxonomyReader
 	changes    taxonomyChanger
+	featured   featuredTemplates
 }
 
 // NewHandler constructs a Handler.
-func NewHandler(authorizer authorizer, catalog catalogReader, taxonomy taxonomyReader, changes taxonomyChanger) *Handler {
-	return &Handler{authorizer: authorizer, catalog: catalog, taxonomy: taxonomy, changes: changes}
+func NewHandler(authorizer authorizer, catalog catalogReader, taxonomy taxonomyReader, changes taxonomyChanger, featured featuredTemplates) *Handler {
+	return &Handler{authorizer: authorizer, catalog: catalog, taxonomy: taxonomy, changes: changes, featured: featured}
 }
 
 // RESTRoutes returns this group's endpoints.
@@ -79,6 +79,7 @@ func (h *Handler) RESTRoutes() []routing.Route {
 	// its recently played games.
 	public := auth.Optional(h.authorizer, identity.OperationBrowseDiscovery)
 	admin := auth.Require(h.authorizer, identity.OperationManageTaxonomy)
+	featuring := auth.Require(h.authorizer, identity.OperationManageFeaturedTemplates)
 	return []routing.Route{
 		{Pattern: "GET /v1/discovery", Handler: h.handleBrowse, Authorization: public},
 		{Pattern: "GET /v1/discovery/search", Handler: h.handleSearch, Authorization: public},
@@ -87,6 +88,8 @@ func (h *Handler) RESTRoutes() []routing.Route {
 		{Pattern: "GET /v1/discovery/sitemap", Handler: h.handleSitemap, Authorization: public},
 		{Pattern: "GET /admin/v1/taxonomy", Handler: h.handleAdminTaxonomy, Authorization: admin},
 		{Pattern: "POST /admin/v1/taxonomy", Handler: h.handleChangeTaxonomy, Authorization: admin},
+		{Pattern: "GET /admin/v1/featured-templates", Handler: h.handleFeaturedTemplates, Authorization: featuring},
+		{Pattern: "POST /admin/v1/featured-templates", Handler: h.handleChangeFeaturedTemplates, Authorization: featuring},
 	}
 }
 

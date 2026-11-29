@@ -44,6 +44,21 @@ func (m *MockcreateGameRepo) EXPECT() *MockcreateGameRepoMockRecorder {
 	return m.recorder
 }
 
+// AppendProvenance mocks base method.
+func (m *MockcreateGameRepo) AppendProvenance(ctx context.Context, tx *gorm.DB, gameID uint, record game.ProvenanceRecord, at time.Time) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "AppendProvenance", ctx, tx, gameID, record, at)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// AppendProvenance indicates an expected call of AppendProvenance.
+func (mr *MockcreateGameRepoMockRecorder) AppendProvenance(ctx, tx, gameID, record, at any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AppendProvenance", reflect.TypeOf((*MockcreateGameRepo)(nil).AppendProvenance), ctx, tx, gameID, record, at)
+}
+
 // ClaimCreateGameRequest mocks base method.
 func (m *MockcreateGameRepo) ClaimCreateGameRequest(ctx context.Context, tx *gorm.DB, ownerUUID, idempotencyKey, name, templateGameUUID string) (uint, *repo.CreateGameRequest, error) {
 	m.ctrl.T.Helper()
@@ -72,6 +87,36 @@ func (m *MockcreateGameRepo) CompleteCreateGameRequest(ctx context.Context, tx *
 func (mr *MockcreateGameRepoMockRecorder) CompleteCreateGameRequest(ctx, tx, requestID, gameID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CompleteCreateGameRequest", reflect.TypeOf((*MockcreateGameRepo)(nil).CompleteCreateGameRequest), ctx, tx, requestID, gameID)
+}
+
+// CountCreationsSince mocks base method.
+func (m *MockcreateGameRepo) CountCreationsSince(ctx context.Context, tx *gorm.DB, ownerUUID string, since time.Time) (int, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountCreationsSince", ctx, tx, ownerUUID, since)
+	ret0, _ := ret[0].(int)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountCreationsSince indicates an expected call of CountCreationsSince.
+func (mr *MockcreateGameRepoMockRecorder) CountCreationsSince(ctx, tx, ownerUUID, since any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountCreationsSince", reflect.TypeOf((*MockcreateGameRepo)(nil).CountCreationsSince), ctx, tx, ownerUUID, since)
+}
+
+// CountOwnedGames mocks base method.
+func (m *MockcreateGameRepo) CountOwnedGames(ctx context.Context, tx *gorm.DB, ownerUUID string) (int, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountOwnedGames", ctx, tx, ownerUUID)
+	ret0, _ := ret[0].(int)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountOwnedGames indicates an expected call of CountOwnedGames.
+func (mr *MockcreateGameRepoMockRecorder) CountOwnedGames(ctx, tx, ownerUUID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountOwnedGames", reflect.TypeOf((*MockcreateGameRepo)(nil).CountOwnedGames), ctx, tx, ownerUUID)
 }
 
 // CreateEdition mocks base method.

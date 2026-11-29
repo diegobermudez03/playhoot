@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/diegobermudez03/playhoot/discovery"
 	"github.com/diegobermudez03/playhoot/game"
 	"github.com/diegobermudez03/playhoot/logging"
 	"github.com/diegobermudez03/playhoot/monitoring"
@@ -18,42 +17,47 @@ type templateFinder interface {
 	FindTemplate(ctx context.Context, gameUUID string) (game.Template, error)
 }
 
-// templateCatalog is Discovery's catalog of templates.
+// templateCatalog is Game Management's one catalog: the same approved,
+// offered snapshots Discovery shows, narrowed to the games their owners
+// currently let others reuse.
 type templateCatalog interface {
-	Featured(ctx context.Context) ([]discovery.TemplateEntry, error)
-	Categories(ctx context.Context) ([]discovery.TemplateCategory, error)
-	Search(ctx context.Context, query discovery.TemplateQuery) (discovery.TemplatePage, error)
+	FeaturedTemplates(ctx context.Context) ([]game.DiscoveryCard, error)
+	TemplateCategories(ctx context.Context) ([]game.TemplateCategory, error)
+	SearchDiscovery(ctx context.Context, query game.DiscoveryQuery) (game.DiscoveryPage, error)
 }
 
-// TemplateBrowse is where finding a template starts: the featured ones and
-// the categories.
+// TemplateBrowse is where finding a template starts: the selection
+// Playhoot puts first and the categories that hold templates.
 type TemplateBrowse struct {
-	Featured   []discovery.TemplateEntry
-	Categories []discovery.TemplateCategory
+	Featured   []game.DiscoveryCard
+	Categories []game.TemplateCategory
 }
 
 // BrowseTemplates answers the featured templates and the categories.
 func (m *Manager) BrowseTemplates(ctx context.Context) (TemplateBrowse, error) {
 	defer logging.Step(ctx, "composer.browse_templates").Close()
 
-	featured, err := m.catalog.Featured(ctx)
+	featured, err := m.catalog.FeaturedTemplates(ctx)
 	if err != nil {
 		return TemplateBrowse{}, fmt.Errorf("listing featured templates: %s", err)
 	}
-	categories, err := m.catalog.Categories(ctx)
+	categories, err := m.catalog.TemplateCategories(ctx)
 	if err != nil {
 		return TemplateBrowse{}, fmt.Errorf("listing template categories: %s", err)
 	}
 	return TemplateBrowse{Featured: featured, Categories: categories}, nil
 }
 
-// SearchTemplates answers one page of the templates query matches.
-func (m *Manager) SearchTemplates(ctx context.Context, query discovery.TemplateQuery) (discovery.TemplatePage, error) {
+// SearchTemplates answers one page of the query matches among the games
+// offered as templates. The template filter is forced on: this search never
+// reaches a game nobody may copy.
+func (m *Manager) SearchTemplates(ctx context.Context, query game.DiscoveryQuery) (game.DiscoveryPage, error) {
 	defer logging.Step(ctx, "composer.search_templates").Close()
 
-	page, err := m.catalog.Search(ctx, query)
+	query.TemplatesOnly = true
+	page, err := m.catalog.SearchDiscovery(ctx, query)
 	if err != nil {
-		return discovery.TemplatePage{}, fmt.Errorf("searching templates: %s", err)
+		return game.DiscoveryPage{}, fmt.Errorf("searching templates: %s", err)
 	}
 	return page, nil
 }

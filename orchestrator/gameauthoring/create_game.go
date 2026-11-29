@@ -10,14 +10,20 @@ import (
 	"github.com/diegobermudez03/playhoot/compliance"
 	"github.com/diegobermudez03/playhoot/game"
 	"github.com/diegobermudez03/playhoot/logging"
+	"github.com/diegobermudez03/playhoot/plan"
 )
 
-//go:generate mockgen -package=gameauthoring -destination=create_game_mock_test.go . gameCreator,editableVersionFinder,draftWriter
+//go:generate mockgen -package=gameauthoring -destination=create_game_mock_test.go . gameCreator,editableVersionFinder,draftWriter,userLimitReader
 
 // gameCreator is Game Management's creation of an unpublished game with its
 // first edition, idempotent per owner and key.
 type gameCreator interface {
-	CreateGame(ctx context.Context, ownerUUID string, name string, idempotencyKey string, template *game.TemplateSource) (game.CreatedGame, error)
+	CreateGame(ctx context.Context, request game.CreateGameRequest) (game.CreatedGame, error)
+}
+
+// userLimitReader is Plan's answer to what one account is entitled to.
+type userLimitReader interface {
+	GetUserLimits(ctx context.Context, userUUID string) (plan.Limits, error)
 }
 
 // draftWriter is Play's version being built: its creation, under the uuid
@@ -50,19 +56,33 @@ func (m *Manager) CreateGame(ctx context.Context, userUUID string, name string, 
 		return CreatedGame{}, err
 	}
 
-	var template *game.TemplateSource
+	// What the plan allows travels with the creation; Game Management
+	// counts for itself and applies the stricter of the two.
+	limits, err := m.limits.GetUserLimits(ctx, userUUID)
+	if err != nil {
+		return CreatedGame{}, fmt.Errorf("reading the capacities: %s", err)
+	}
+
+	request := game.CreateGameRequest{
+		OwnerUUID: userUUID, Name: name, IdempotencyKey: idempotencyKey,
+		Capacities: game.Capacities{
+			SavedGames: limits.SavedGames, CreationsPerWindow: limits.CreationsPerWindow, WindowDays: limits.WindowDays,
+		},
+	}
 	start := versions.DraftStart{}
 	if templateGameUUID != "" {
-		source, err := m.template(ctx, templateGameUUID)
+		source, found, err := m.templateCopy(ctx, templateGameUUID)
 		if err != nil {
 			return CreatedGame{}, err
 		}
-		template = &source
+		request.Template = &source
+		request.Provenance = &found
 		start = versions.DraftStart{FromVersionUUID: source.VersionUUID, TemplateGameUUID: source.GameUUID}
 	}
-	created, err := m.games.CreateGame(ctx, userUUID, name, idempotencyKey, template)
+	created, err := m.games.CreateGame(ctx, request)
 	if err != nil {
-		if errors.Is(err, game.ErrInvalidCard) || errors.Is(err, game.ErrIdempotencyConflict) {
+		if errors.Is(err, game.ErrInvalidCard) || errors.Is(err, game.ErrIdempotencyConflict) ||
+			errors.Is(err, game.ErrGameLimitReached) || errors.Is(err, game.ErrCreationLimitReached) {
 			return CreatedGame{}, err
 		}
 		return CreatedGame{}, fmt.Errorf("creating the game: %s", err)

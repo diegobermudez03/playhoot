@@ -55,7 +55,7 @@ func TestCardIntegration(t *testing.T) {
 	newGame := func(t *testing.T) (string, string) {
 		t.Helper()
 		owner := uuid.NewString()
-		created, err := lifecycle.CreateGame(ctx, owner, "Memoria", "create", nil)
+		created, err := lifecycle.CreateGame(ctx, game.CreateGameRequest{OwnerUUID: owner, Name: "Memoria", IdempotencyKey: "create"})
 		require.NoError(t, err)
 		return owner, created.GameUUID
 	}
@@ -89,11 +89,11 @@ func TestCardIntegration(t *testing.T) {
 
 	t.Run("a user lists only their own games, the most recently changed first", func(t *testing.T) {
 		owner := uuid.NewString()
-		first, err := lifecycle.CreateGame(ctx, owner, "Primero", "first", nil)
+		first, err := lifecycle.CreateGame(ctx, game.CreateGameRequest{OwnerUUID: owner, Name: "Primero", IdempotencyKey: "first"})
 		require.NoError(t, err)
-		second, err := lifecycle.CreateGame(ctx, owner, "Segundo", "second", nil)
+		second, err := lifecycle.CreateGame(ctx, game.CreateGameRequest{OwnerUUID: owner, Name: "Segundo", IdempotencyKey: "second"})
 		require.NoError(t, err)
-		_, err = lifecycle.CreateGame(ctx, uuid.NewString(), "Ajeno", "other", nil)
+		_, err = lifecycle.CreateGame(ctx, game.CreateGameRequest{OwnerUUID: uuid.NewString(), Name: "Ajeno", IdempotencyKey: "other"})
 		require.NoError(t, err)
 		require.NoError(t, db.Exec(`UPDATE games SET updated_at = ? WHERE uuid = ?`, time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), second.GameUUID).Error)
 
@@ -204,9 +204,9 @@ func TestWorkingTagsAndMyGamesFilters(t *testing.T) {
 	lifecycle := gamelifecycle.New(db, txqueue.NewRegistry(db, txqueue.DefaultWorkerConfig).Queue(game.QueueDomain))
 	owner := uuid.NewString()
 
-	created, err := lifecycle.CreateGame(ctx, owner, "Memoria", uuid.NewString(), nil)
+	created, err := lifecycle.CreateGame(ctx, game.CreateGameRequest{OwnerUUID: owner, Name: "Memoria", IdempotencyKey: uuid.NewString()})
 	require.NoError(t, err)
-	other, err := lifecycle.CreateGame(ctx, owner, "Sumas", uuid.NewString(), nil)
+	other, err := lifecycle.CreateGame(ctx, game.CreateGameRequest{OwnerUUID: owner, Name: "Sumas", IdempotencyKey: uuid.NewString()})
 	require.NoError(t, err)
 
 	memory, math := "memory", "math"

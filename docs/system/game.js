@@ -289,11 +289,11 @@ PH.operation({
   id: 'game.find-template', domain: 'game', kind: 'usecase', effect: 'read', status: 'implemented',
   name: 'FindTemplate',
   summary: 'Finds the version a template copy starts from.',
-  reads: ['game.games', 'game.game_editions'],
+  reads: ['game.games', 'game.game_publications', 'game.game_template_grants', 'game.game_featured_templates'],
   writes: [],
   rules: [
-    'The game must be published, not deleted and template_allowed.',
-    'H4 (planned, T-404): the game must have a live template grant, an offered publication and no block; the copy starts from the offered publication\'s version, exactly as reviewed (P05§3). Reads game_template_grants and game_publications instead of the dropped boolean.'
+    'The game must have a live template grant, an offered approved publication and no block; the copy starts from that publication\'s version, exactly as reviewed (P05§3).',
+    'It answers the permission version in force, which the copy\'s provenance records, and whether the administrative selection currently holds the game.'
   ],
   sources: ['P05§1-3']
 });
@@ -305,7 +305,7 @@ PH.operation({
   reads: ['game.games', 'game.game_editions', 'game.game_releases'],
   writes: [
     'game.games', 'game.game_histories', 'game.game_editions', 'game.game_edition_status_changes',
-    'game.game_create_requests', 'game.game_releases', 'game.game_edition_requests'
+    'game.game_create_requests', 'game.game_releases', 'game.game_edition_requests', 'game.game_provenances'
   ],
   rules: [
     'CreateGame: one transaction creates a private, unpublished game with a first EDITING edition; idempotent by key, conflict if the same key names a different game or template.',
@@ -313,8 +313,8 @@ PH.operation({
     'CompletePublication: edition EDITING to PUBLISHED, release completed_at set with languages.',
     'OpenEdition: only on a game with a finished version, no open edition and no pending release; idempotent by key.',
     'A release finishes a version and makes nothing public: games.published_at is written by the first approved publication (D-045/D-046). Opening a new edition needs a finished version, no longer a published game.',
-    'H4 (planned, T-404): CreateGame receives the caller\'s plan limits from the orchestrator and applies the stricter of received and own: live games held (drafts included) against the saved-games capacity, creations in the rolling window (game_create_requests is the count) against the creations capacity; refusals game_limit_reached and creation_limit_reached (P27, D-049).',
-    'H4 (planned, T-404): a creation from a template also writes the provenance row(s) in the same transaction (P05§3, D-047).'
+    'CreateGame receives the caller\'s plan limits from the orchestrator and applies the stricter of received and own: live games held (drafts included) against the saved-games capacity, creations in the rolling window (game_create_requests is the count) against the creations capacity; refusals game_limit_reached and creation_limit_reached (P27, D-049). The counts run before the idempotency claim, so a refusal spends nothing.',
+    'A creation from a template writes the provenance row in the same transaction and emits template-copied (P05§3, D-047).'
   ],
   limits: [
     { what: 'Pending release / open edition', value: '1 per game', source: 'domain' },
@@ -590,7 +590,7 @@ PH.table({
 });
 
 PH.table({
-  id: 'game.game_featured_templates', domain: 'game', status: 'planned',
+  id: 'game.game_featured_templates', domain: 'game', status: 'implemented',
   name: 'game_featured_templates',
   summary: 'The bounded administrative selection of templates the AI always sees first (P05§1, SPEC_MAP §7).',
   purpose: 'Distinct from "available as a template"; rows are removed by marking, with actor and reason.',
@@ -826,7 +826,7 @@ PH.operation({
 });
 
 PH.operation({
-  id: 'game.manage-template', domain: 'game', kind: 'usecase', effect: 'write', status: 'planned',
+  id: 'game.manage-template', domain: 'game', kind: 'usecase', effect: 'write', status: 'implemented',
   name: 'ManageTemplate',
   summary: 'Enables a game as a template with the explicit, recorded acceptance, or disables it (P05§1,§4).',
   reads: ['game.games', 'game.game_publications', 'game.game_template_grants'],
@@ -835,30 +835,32 @@ PH.operation({
     'Enable requires an offered approved publication, no block, the acceptance of the current template-permission text at its exact version, and the confirmation that every included asset may be reused (P05§5).',
     'Disabling prevents new copies from then on; existing derivations and their permissions survive (P05§4).',
     'Enabling again after a permission-text change records the new version.',
-    'Idempotent: enabling what is enabled, or disabling what is disabled, appends nothing.'
+    'Idempotent: enabling what is enabled, or disabling what is disabled, appends nothing.',
+    'Enabling emits template-enabled on game\'s queue, in the transaction that appends the grant.'
   ],
   sources: ['P05§1', 'P05§4-5']
 });
 
 PH.operation({
-  id: 'game.record-provenance', domain: 'game', kind: 'usecase', effect: 'write', status: 'planned',
+  id: 'game.record-provenance', domain: 'game', kind: 'usecase', effect: 'write', status: 'implemented',
   name: 'RecordProvenance',
   summary: 'Appends the provenance row(s) when a template is applied to an existing draft (combining, P05§3).',
   reads: [],
   writes: ['game.game_provenances'],
-  rules: ['Idempotent per game and source version; chats, students, grades and private context never carry over (P05§3).'],
+  rules: ['Idempotent per game and source version, so combining the same template twice credits it once; combining different ones keeps every credit. Chats, students, grades and private context never carry over (P05§3).'],
   sources: ['P05§3']
 });
 
 PH.operation({
-  id: 'game.admin-featured-templates', domain: 'game', kind: 'workflow', effect: 'write', status: 'planned',
+  id: 'game.admin-featured-templates', domain: 'game', kind: 'workflow', effect: 'write', status: 'implemented',
   name: 'AdminFeaturedTemplates (List / Add / Reorder / Remove)',
   summary: 'The bounded featured-template selection the AI sees first, managed by the admin.',
   reads: ['game.game_featured_templates', 'game.games', 'game.game_template_grants'],
   writes: ['game.game_featured_templates'],
   rules: [
     'Only a game with a live template grant and an offered publication can be featured; losing either hides it from the selection without deleting the row.',
-    'Rows are removed by marking, with actor and reason.'
+    'Rows are removed by marking, with actor and reason; a reorder names the whole selection, never part of it.',
+    'The selection is bounded at 24: it is what an AI is shown first, not a second catalog.'
   ],
   sources: ['P05§1', 'SPEC_MAP §7']
 });

@@ -9,7 +9,7 @@ PH.domain({
     'Keep declared age and country (never "verified"), with the date, resistant to retries; corrections go through support.',
     'Apply territorial control signals at entry and prior data upload: declared residence plus approximate location, no GPS.',
     'Treat known minority as binding even against an adult declaration.',
-    'Keep versioned, distinguishable acceptances: terms, own-data processing, the class data agreement (downloadable), marketing.',
+    'Keep versioned, distinguishable acceptances: terms, own-data processing, the class data agreement (downloadable), marketing, the standard template-reuse permission.',
     'Keep the teacher declaration before real students: own behalf or institution, confirmed contact, authority.',
     'Keep minors\' authorization coverage per student (existing evidence, batch registration) and run the guardian page for new authorizations: confirmed email, express acceptance, receipt, lookup and withdrawal the teacher cannot override.',
     'Receive privacy requests (access, correction, deletion, withdrawal), even without an account, with tracking and proportional identity verification.',
@@ -92,11 +92,11 @@ PH.table({
 PH.table({
   id: 'compliance.compliance_acceptance_texts', domain: 'compliance', status: 'implemented',
   name: 'compliance_acceptance_texts',
-  summary: 'The versioned texts people accept: terms, own-data processing, class data agreement, marketing.',
+  summary: 'The versioned texts people accept: terms, own-data processing, class data agreement, marketing, template permission.',
   purpose: 'Each version per language is immutable once published; the class data agreement stays downloadable. Production starts empty (no text is served until real ones are loaded); local environments get version 1 of every kind in es/en/pt as draft placeholders.',
   columns: [
     { name: 'id', type: 'bigserial', note: '' },
-    { name: 'kind', type: 'text', note: 'terms, own-data, class-data-agreement or marketing.' },
+    { name: 'kind', type: 'text', note: 'terms, own-data, class-data-agreement, marketing or template-permission.' },
     { name: 'version', type: 'int', note: 'Counted per kind and language: publishing one language never moves another.' },
     { name: 'language', type: 'text', note: 'es, en or pt.' },
     { name: 'content', type: 'text', note: 'The text itself, never edited after publishing.' },

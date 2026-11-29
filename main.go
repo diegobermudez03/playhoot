@@ -14,6 +14,8 @@ import (
 	"github.com/diegobermudez03/playhoot/game/usecases/readpubliccard"
 	"github.com/diegobermudez03/playhoot/game/usecases/readtaxonomy"
 	"github.com/diegobermudez03/playhoot/game/usecases/recordgameusage"
+	"github.com/diegobermudez03/playhoot/game/usecases/managetemplate"
+	"github.com/diegobermudez03/playhoot/game/usecases/recordprovenance"
 	"github.com/diegobermudez03/playhoot/game/usecases/searchdiscovery"
 	"github.com/diegobermudez03/playhoot/game/workflows/popularity"
 	gamepublicationwf "github.com/diegobermudez03/playhoot/game/workflows/publication"
@@ -57,7 +59,6 @@ import (
 	composerdeadtasks "github.com/diegobermudez03/playhoot/composer/deadtasks"
 	composergameauthoring "github.com/diegobermudez03/playhoot/composer/gameauthoring"
 	"github.com/diegobermudez03/playhoot/composer/mydata"
-	"github.com/diegobermudez03/playhoot/discovery/usecases/templatecatalog"
 	"github.com/diegobermudez03/playhoot/game"
 	"github.com/diegobermudez03/playhoot/game/usecases/checkownership"
 	"github.com/diegobermudez03/playhoot/game/usecases/chooseversion"
@@ -65,6 +66,7 @@ import (
 	"github.com/diegobermudez03/playhoot/game/usecases/findeditableversion"
 	"github.com/diegobermudez03/playhoot/game/usecases/findtemplate"
 	"github.com/diegobermudez03/playhoot/game/usecases/resolveplayableversion"
+	"github.com/diegobermudez03/playhoot/game/workflows/featuredtemplates"
 	"github.com/diegobermudez03/playhoot/game/workflows/gamecard"
 	"github.com/diegobermudez03/playhoot/game/workflows/gamelifecycle"
 	"github.com/diegobermudez03/playhoot/identity"
@@ -404,13 +406,18 @@ func run() error {
 	publicCards := readpubliccard.New(db, store)
 	taxonomyReads := readtaxonomy.New(db)
 	taxonomyAdmin := admintaxonomy.New(db)
+	featuredTemplates := featuredtemplates.New(db)
+	templateGrants := managetemplate.New(db, gameQueue)
+	provenances := recordprovenance.New(db)
+	userLimits := getuserlimits.New(db)
+	complianceAcceptances := acceptances.New(db)
 	publicCatalog := composerdiscovery.New(gameCatalog, publicCards, taxonomyReads, listrecentgames.New(db))
 	marketGate := marketgate.New(marketaccess.New(db))
 	gameOwnership := checkownership.New(db)
 	versionHistory := listversions.New(db)
-	gameAuthoring := gameauthoring.New(marketGate, gameLifecycle, editableVersions, versionDrafting, resourceLinks, previews, gameLifecycle, versionDrafting, gameCards, templates, chooseversion.New(db), gameOwnership, readversionfacts.New(db))
-	gamePublishing := gamepublication.New(marketGate, readversionfacts.New(db), gamePublications, reviewQueue, recordmeasure.New(db, moderationQueue))
-	gameAuthoringReads := composergameauthoring.New(editableVersions, versionDrafting, resourceLinks, simulategame.New(sandboxHost, keepsimulationresults.New(db)), gameCards, templates, templatecatalog.New(), gameOwnership, versionHistory)
+	gameAuthoring := gameauthoring.New(marketGate, gameLifecycle, editableVersions, versionDrafting, resourceLinks, previews, gameLifecycle, versionDrafting, gameCards, templates, chooseversion.New(db), gameOwnership, readversionfacts.New(db), userLimits, provenances)
+	gamePublishing := gamepublication.New(marketGate, readversionfacts.New(db), gamePublications, reviewQueue, recordmeasure.New(db, moderationQueue), templateGrants, complianceAcceptances)
+	gameAuthoringReads := composergameauthoring.New(editableVersions, versionDrafting, resourceLinks, simulategame.New(sandboxHost, keepsimulationresults.New(db)), gameCards, templates, gameCatalog, gameOwnership, versionHistory, gameCards, userLimits)
 	owners := ownership.New(checklivesession.New(db))
 	replayRecorder := replayrecording.New(storereplaychunk.New(db, store), envVars.Replay)
 	// Closed after the controllers, deferred earlier: each stops its
@@ -492,19 +499,19 @@ func run() error {
 		marketGate,
 		api.Games{Previews: previews, Creator: gameAuthoring, Editor: gameAuthoring, Reader: gameAuthoringReads, AILinks: apigames.AILinks{
 			Owner: gameAuthoring, Status: gameAuthoringReads, Resolver: resourceLinks, Grants: resourcegrants.New(db), Guide: readsdkguide.New(envVars.GameToolchainDir, toolchain), PublicBaseURL: envVars.PublicAPIBaseURL, PublicWebBaseURL: envVars.PublicWebBaseURL,
-		}, Cards: apigames.Cards{Card: gameCards, Publisher: gameAuthoring, Versions: gameAuthoringReads, Publications: gamePublishing}},
+		}, Cards: apigames.Cards{Card: gameCards, Publisher: gameAuthoring, Versions: gameAuthoringReads, Publications: gamePublishing, Templates: gamePublishing, MyGames: gameAuthoringReads}},
 		api.AI{Server: aiAuthorization},
 		api.Queues{Reader: composerdeadtasks.New(queues), Manager: orchestratordeadtasks.New(queues)},
 		secondFactor,
 		api.Compliance{
-			Declarations: marketaccess.New(db), Acceptances: acceptances.New(db),
+			Declarations: marketaccess.New(db), Acceptances: complianceAcceptances,
 			MarketRules: marketrules.New(db), Texts: admintexts.New(db),
 			Requirements: placerequirements.New(db),
 		},
 		api.Moderation{
 			Queue: composerreviewqueue.New(reviewQueue, gamePublications), Decider: gamePublishing, Games: gamePublications,
 		},
-		api.Discovery{Catalog: publicCatalog, TaxonomyReads: taxonomyReads, TaxonomyChanges: taxonomyAdmin},
+		api.Discovery{Catalog: publicCatalog, TaxonomyReads: taxonomyReads, TaxonomyChanges: taxonomyAdmin, Featured: featuredTemplates},
 		api.Plan{FreeLimits: freelimits.New(db)},
 		api.Budget{Status: budgetstatus.New(db), Controls: costControls},
 		apinotifications.Dependencies{

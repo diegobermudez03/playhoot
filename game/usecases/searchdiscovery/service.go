@@ -261,3 +261,55 @@ func (s *Service) SignPhotos(ctx context.Context, keys []string) []string {
 	}
 	return urls
 }
+
+// FeaturedTemplates answers the administrative selection, in its order:
+// only the games still offered and still enabled as templates, so a lapsed
+// row simply stops being shown.
+func (s *Service) FeaturedTemplates(ctx context.Context) ([]game.DiscoveryCard, error) {
+	defer logging.Step(ctx, "game.featured_templates").Close()
+
+	found, err := s.catalog.Featured(ctx, game.MaxFeaturedShown)
+	if err != nil {
+		return nil, err
+	}
+	cards, err := s.Cards(ctx, found)
+	if err != nil {
+		return nil, err
+	}
+	logging.LogFields(ctx, logging.Field("featured_templates", len(cards)))
+	return cards, nil
+}
+
+// TemplateCategories answers the live categories that hold at least one
+// template, with how many each holds: where looking for a template starts.
+func (s *Service) TemplateCategories(ctx context.Context) ([]game.TemplateCategory, error) {
+	defer logging.Step(ctx, "game.template_categories").Close()
+
+	counts, err := s.catalog.TemplateCategoryCounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[uint]int{}
+	for _, count := range counts {
+		byID[count.CategoryID] = count.Templates
+	}
+	entries, err := s.taxonomy.Entries(ctx, s.catalog.GetDB(), internaltaxonomy.KindCategory, false)
+	if err != nil {
+		return nil, err
+	}
+	categories := make([]game.TemplateCategory, 0, len(entries))
+	for _, entry := range entries {
+		templates := byID[entry.ID]
+		// A category holding no template is left out rather than offered
+		// as a place to look.
+		if templates == 0 {
+			continue
+		}
+		names := map[string]string{}
+		if len(entry.Names) > 0 {
+			_ = json.Unmarshal(entry.Names, &names)
+		}
+		categories = append(categories, game.TemplateCategory{Slug: entry.Slug, Names: names, Templates: templates})
+	}
+	return categories, nil
+}

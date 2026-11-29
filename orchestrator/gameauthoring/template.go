@@ -11,7 +11,7 @@ import (
 	"github.com/diegobermudez03/playhoot/monitoring"
 )
 
-//go:generate mockgen -package=gameauthoring -destination=template_mock_test.go . templateFinder
+//go:generate mockgen -package=gameauthoring -destination=template_mock_test.go . templateFinder,provenanceRecorder
 
 // templateFinder is Game Management's decision of whether a game may be
 // started from: published and allowed as a template by its owner.
@@ -23,18 +23,31 @@ type templateFinder interface {
 // may start from.
 var ErrTemplateNotFound = errors.New("template not found")
 
-// template asks Game Management whether templateGameUUID may be started
-// from, answering the published version to copy.
-func (m *Manager) template(ctx context.Context, templateGameUUID string) (game.TemplateSource, error) {
+// templateCopy asks Game Management whether templateGameUUID may be copied
+// and answers both the version to copy and the credit the copy owes: the
+// source name is kept as a snapshot so the credit survives the source
+// disappearing (P05 3).
+func (m *Manager) templateCopy(ctx context.Context, templateGameUUID string) (game.TemplateSource, game.ProvenanceRecord, error) {
 	found, err := m.templates.FindTemplate(ctx, templateGameUUID)
 	if err != nil {
-		return game.TemplateSource{}, fmt.Errorf("finding the template: %s", err)
+		return game.TemplateSource{}, game.ProvenanceRecord{}, fmt.Errorf("finding the template: %s", err)
 	}
 	logging.LogFields(ctx, logging.Field("template_game_uuid", templateGameUUID), logging.Field("template_outcome", string(found.Outcome)))
 	if found.Outcome != game.TemplateFound {
-		return game.TemplateSource{}, ErrTemplateNotFound
+		return game.TemplateSource{}, game.ProvenanceRecord{}, ErrTemplateNotFound
 	}
-	return game.TemplateSource{GameUUID: found.GameUUID, VersionUUID: found.VersionUUID}, nil
+	source := game.TemplateSource{GameUUID: found.GameUUID, VersionUUID: found.VersionUUID}
+	credit := game.ProvenanceRecord{
+		SourceGameUUID: found.GameUUID, SourceVersionUUID: found.VersionUUID,
+		SourceName: found.Name, PermissionTextVersion: found.PermissionTextVersion,
+	}
+	return source, credit, nil
+}
+
+// provenanceRecorder is Game Management's credits chain: what a game was
+// built from, kept whatever later becomes of the source.
+type provenanceRecorder interface {
+	RecordProvenance(ctx context.Context, gameUUID string, record game.ProvenanceRecord) (game.ProvenanceOutcome, error)
 }
 
 // UseTemplate makes the version of gameUUID being built start over from the
@@ -44,7 +57,7 @@ func (m *Manager) template(ctx context.Context, templateGameUUID string) (game.T
 func (m *Manager) UseTemplate(ctx context.Context, userUUID string, gameUUID string, templateGameUUID string, baseRevision int64, idempotencyKey string, origin string) (DraftEdit, error) {
 	defer logging.Step(ctx, "orchestrator.use_template").Close()
 
-	source, err := m.template(ctx, templateGameUUID)
+	source, credit, err := m.templateCopy(ctx, templateGameUUID)
 	if err != nil {
 		return DraftEdit{}, err
 	}
@@ -59,7 +72,17 @@ func (m *Manager) UseTemplate(ctx context.Context, userUUID string, gameUUID str
 		monitoring.Alert(ctx, "play cannot copy the published version game management names for a template")
 		return DraftEdit{}, fmt.Errorf("%w: %s", ErrTemplateNotFound, err)
 	}
-	return edit, err
+	if err != nil {
+		return edit, err
+	}
+	// Combining templates keeps every source: the credit is appended after
+	// the content lands, and recording the same source twice adds nothing.
+	outcome, err := m.provenances.RecordProvenance(ctx, gameUUID, credit)
+	if err != nil {
+		return DraftEdit{}, fmt.Errorf("recording the provenance: %s", err)
+	}
+	logging.LogFields(ctx, logging.Field("provenance_outcome", string(outcome)))
+	return edit, nil
 }
 
 // draftStart is what the version Game Management names for editable starts

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
+	composergameauthoring "github.com/diegobermudez03/playhoot/composer/gameauthoring"
 	"github.com/diegobermudez03/playhoot/game"
 	"github.com/diegobermudez03/playhoot/orchestrator/gameauthoring"
 )
@@ -37,13 +38,25 @@ func TestApplyChangesActsForTheCallerFromItsOrigin(t *testing.T) {
 func TestHandleListGames(t *testing.T) {
 	updated := time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)
 	tests := map[string]func(t *testing.T, deps dependencies) test{
-		"the_callers_games": func(t *testing.T, deps dependencies) test {
-			deps.card.EXPECT().ListGames(gomock.Any(), callerUUID, gomock.Any()).Return([]game.GameSummary{
-				{GameUUID: gameUUID, Name: "Quiz", CategorySlug: "memory", TagSlugs: []string{"kids"}, Published: true, Offered: true, Editing: false, Publishing: false, UpdatedAt: updated},
+		"the_callers_games_with_the_capacity_line": func(t *testing.T, deps dependencies) test {
+			deps.myGames.EXPECT().ReadMyGames(gomock.Any(), callerUUID, gomock.Any()).Return(composergameauthoring.MyGames{
+				Games: []game.GameSummary{
+					{GameUUID: gameUUID, Name: "Quiz", CategorySlug: "memory", TagSlugs: []string{"kids"}, Published: true, Offered: true, UpdatedAt: updated},
+				},
+				CapacitiesKnown: true, SavedGames: 3, CreationsAllowed: 2, WindowDays: 30,
 			}, nil)
 			return test{
 				method: http.MethodGet, target: "/v1/games", expectedCode: http.StatusOK, noStore: true,
-				expectedBody: `[{"game_uuid":"` + gameUUID + `","name":"Quiz","category":"memory","tags":["kids"],"published":true,"offered":true,"withdrawn":false,"blocked":false,"editing":false,"publishing":false,"updated_at":"2026-11-03T09:00:00Z"}]`,
+				expectedBody: `{"games":[{"game_uuid":"` + gameUUID + `","name":"Quiz","category":"memory","tags":["kids"],"published":true,"offered":true,"withdrawn":false,"blocked":false,"editing":false,"publishing":false,"updated_at":"2026-11-03T09:00:00Z"}],"capacities":{"games_held":1,"saved_games":3,"creations_allowed":2,"window_days":30}}`,
+			}
+		},
+		"plan_silent_leaves_the_capacity_line_out": func(t *testing.T, deps dependencies) test {
+			deps.myGames.EXPECT().ReadMyGames(gomock.Any(), callerUUID, gomock.Any()).Return(composergameauthoring.MyGames{
+				Games: []game.GameSummary{},
+			}, nil)
+			return test{
+				method: http.MethodGet, target: "/v1/games", expectedCode: http.StatusOK, noStore: true,
+				expectedBody: `{"games":[]}`,
 			}
 		},
 	}

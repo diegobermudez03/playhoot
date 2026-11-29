@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+
+	"github.com/diegobermudez03/playhoot/game/internal/business/template"
 )
 
 // Approved is the status of a combination Discovery may show.
@@ -44,6 +46,13 @@ type Snapshot struct {
 	DecidedAt       *time.Time
 	CategorySlug    *string
 	PopularityScore int
+	// VersionUUID is the exact version the combination froze, and
+	// PermissionTextVersion the permission its owner accepted; only the
+	// template read asks for them.
+	VersionUUID           string
+	PermissionTextVersion *int
+	// Featured says the administrative selection currently holds the game.
+	Featured bool
 }
 
 // Repo reads the catalog.
@@ -121,16 +130,17 @@ func (f Filter) conditions() (string, []any) {
 	}
 	if f.TemplatesOnly {
 		where += ` AND ` + templateCondition
+		args = append(args, string(template.Enable))
 	}
 	return where, args
 }
 
 // templateCondition keeps only the games whose latest template grant
-// enabled reuse. The grant rows arrive with the templates work; until then
-// no game satisfies it, which is the honest answer.
+// enabled reuse. It binds the enabling action as a parameter, so every
+// caller must append it in the order the clause appears.
 const templateCondition = `EXISTS (
 	SELECT 1 FROM game_template_grants tg
-	WHERE tg.game_id = g.id AND tg.action = 'enable'
+	WHERE tg.game_id = g.id AND tg.action = ?
 		AND tg.id = (SELECT MAX(id) FROM game_template_grants latest WHERE latest.game_id = g.id)
 )`
 
@@ -185,7 +195,7 @@ func (r *Repo) TemplateGames(ctx context.Context, gameUUIDs []string) (map[strin
 	var rows []struct{ UUID string }
 	if err := r.db.WithContext(ctx).Raw(`
 		SELECT g.uuid FROM games g WHERE g.uuid IN ? AND `+templateCondition,
-		gameUUIDs).Scan(&rows).Error; err != nil {
+		gameUUIDs, string(template.Enable)).Scan(&rows).Error; err != nil {
 		return nil, fmt.Errorf("reading the template marks: %s", err)
 	}
 	for _, row := range rows {
@@ -251,4 +261,83 @@ func (r *Repo) OfferedAddresses(ctx context.Context, limit int, offset int) ([]S
 		return found[:limit], true, nil
 	}
 	return found, false, nil
+}
+
+// Featured returns the snapshots of the selection an administrator curates,
+// in its order: only the games that are still offered and still enabled as
+// templates, so a lapsed row simply stops being shown (P05§1).
+func (r *Repo) Featured(ctx context.Context, limit int) ([]Snapshot, error) {
+	var found []Snapshot
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT `+snapshotColumns+`, TRUE AS featured FROM `+offeredGames+` AND `+templateCondition+`
+			AND EXISTS (SELECT 1 FROM game_featured_templates f
+				WHERE f.game_id = g.id AND f.removed_at IS NULL)
+		ORDER BY (SELECT MIN(f.position) FROM game_featured_templates f
+			WHERE f.game_id = g.id AND f.removed_at IS NULL), g.id
+		LIMIT ?
+	`, string(template.Enable), limit).Scan(&found).Error; err != nil {
+		return nil, fmt.Errorf("reading the featured templates: %s", err)
+	}
+	return found, nil
+}
+
+// LiveFeatured returns which of gameIDs are currently shown as featured
+// templates: still offered and still enabled as templates.
+func (r *Repo) LiveFeatured(ctx context.Context, gameIDs []uint) (map[uint]bool, error) {
+	live := map[uint]bool{}
+	if len(gameIDs) == 0 {
+		return live, nil
+	}
+	var rows []struct{ ID uint }
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT g.id FROM `+offeredGames+` AND g.id IN ? AND `+templateCondition,
+		gameIDs, string(template.Enable)).Scan(&rows).Error; err != nil {
+		return nil, fmt.Errorf("reading the live featured templates: %s", err)
+	}
+	for _, row := range rows {
+		live[row.ID] = true
+	}
+	return live, nil
+}
+
+// CategoryCount is one category and how many templates it holds.
+type CategoryCount struct {
+	CategoryID uint
+	Templates  int
+}
+
+// TemplateCategoryCounts counts the offered templates of each category, so
+// the template catalog can say where to look without a second query per
+// category.
+func (r *Repo) TemplateCategoryCounts(ctx context.Context) ([]CategoryCount, error) {
+	var counts []CategoryCount
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT p.category_id, COUNT(*) AS templates FROM `+offeredGames+`
+			AND p.category_id IS NOT NULL AND `+templateCondition+`
+		GROUP BY p.category_id
+	`, string(template.Enable)).Scan(&counts).Error; err != nil {
+		return nil, fmt.Errorf("counting the template categories: %s", err)
+	}
+	return counts, nil
+}
+
+// FindOfferedTemplate returns the offered approved combination of gameUUID
+// when its owner currently lets others copy it, or nil. It is the one read
+// a copy may start from (P05§3).
+func (r *Repo) FindOfferedTemplate(ctx context.Context, gameUUID string) (*Snapshot, error) {
+	var found []Snapshot
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT `+snapshotColumns+`, p.version_uuid,
+			(SELECT tg.permission_text_version FROM game_template_grants tg
+				WHERE tg.game_id = g.id ORDER BY tg.id DESC LIMIT 1) AS permission_text_version,
+			EXISTS (SELECT 1 FROM game_featured_templates f
+				WHERE f.game_id = g.id AND f.removed_at IS NULL) AS featured
+		FROM `+offeredGames+` AND g.uuid = ? AND `+templateCondition,
+		gameUUID, string(template.Enable)).Scan(&found).Error; err != nil {
+		return nil, fmt.Errorf("reading the template: %s", err)
+	}
+	if len(found) == 0 {
+		return nil, nil
+	}
+	return &found[0], nil
 }

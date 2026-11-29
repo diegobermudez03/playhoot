@@ -11,6 +11,8 @@ import (
 
 	composerdiscovery "github.com/diegobermudez03/playhoot/composer/discovery"
 	"github.com/diegobermudez03/playhoot/game"
+	"github.com/diegobermudez03/playhoot/compliance/usecases/acceptances"
+	"github.com/diegobermudez03/playhoot/game/usecases/managetemplate"
 	"github.com/diegobermudez03/playhoot/game/usecases/readpubliccard"
 	"github.com/diegobermudez03/playhoot/game/usecases/readtaxonomy"
 	"github.com/diegobermudez03/playhoot/game/usecases/recordgameusage"
@@ -44,7 +46,7 @@ func TestH4Discovery(t *testing.T) {
 	s := wireH1(t, db, emailproviders.NewResend(walkthroughWebhook), emailproviders.NewSES(walkthroughWebhook))
 
 	publications := gamepublicationwf.New(db, s.gameQ)
-	flows := gamepublication.New(stubGate{}, stubFacts{}, publications, reviewqueue.New(db, s.moderationQ), recordmeasure.New(db, s.moderationQ))
+	flows := gamepublication.New(stubGate{}, stubFacts{}, publications, reviewqueue.New(db, s.moderationQ), recordmeasure.New(db, s.moderationQ), managetemplate.New(db, s.gameQ), acceptances.New(db))
 	// The whole delivery path: play leaves the task, the orchestrator lands
 	// it in game's counters, and the hourly task turns them into the order.
 	gameusage.New(recordgameusage.New(db)).Register(s.sessQ)

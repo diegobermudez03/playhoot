@@ -31,14 +31,16 @@ type dependencies struct {
 	catalog   *MocktemplateCatalog
 	owners    *MockgameOwnershipChecker
 	versions  *MockversionLister
+	games     *MockgameLister
+	limits    *MockuserLimitReader
 }
 
 func newTestManager(t *testing.T) (*Manager, dependencies) {
 	ctrl := gomock.NewController(t)
-	deps := dependencies{editions: NewMockeditableVersionFinder(ctrl), drafts: NewMockdraftReader(ctrl), links: NewMockresourceLinkReader(ctrl), simulator: NewMockgameSimulator(ctrl), templates: NewMocktemplateFinder(ctrl), catalog: NewMocktemplateCatalog(ctrl), owners: NewMockgameOwnershipChecker(ctrl), versions: NewMockversionLister(ctrl)}
+	deps := dependencies{editions: NewMockeditableVersionFinder(ctrl), drafts: NewMockdraftReader(ctrl), links: NewMockresourceLinkReader(ctrl), simulator: NewMockgameSimulator(ctrl), templates: NewMocktemplateFinder(ctrl), catalog: NewMocktemplateCatalog(ctrl), owners: NewMockgameOwnershipChecker(ctrl), versions: NewMockversionLister(ctrl), games: NewMockgameLister(ctrl), limits: NewMockuserLimitReader(ctrl)}
 	cards := NewMockcardReader(ctrl)
 	cards.EXPECT().ReadCard(gomock.Any(), gomock.Any(), gomock.Any()).Return(game.CardRead{Outcome: game.CardDone, Card: game.Card{Name: "Memoria"}}, nil).AnyTimes()
-	return New(deps.editions, deps.drafts, deps.links, deps.simulator, cards, deps.templates, deps.catalog, deps.owners, deps.versions), deps
+	return New(deps.editions, deps.drafts, deps.links, deps.simulator, cards, deps.templates, deps.catalog, deps.owners, deps.versions, deps.games, deps.limits), deps
 }
 
 func TestReadDraft(t *testing.T) {

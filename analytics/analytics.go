@@ -17,12 +17,18 @@ const (
 	// decision that landed on it.
 	EventPublicationRequested = "publication-requested"
 	EventPublicationDecided   = "publication-decided"
+
+	// EventTemplateEnabled is a creator allowing others to reuse their
+	// game, and EventTemplateCopied a game created from a template.
+	EventTemplateEnabled = "template-enabled"
+	EventTemplateCopied  = "template-copied"
 )
 
 // EventTypes lists every event type ingestion accepts.
 var EventTypes = []string{
 	EventGameCreated, EventGameReady, EventGameEdited, EventSessionStarted,
 	EventPublicationRequested, EventPublicationDecided,
+	EventTemplateEnabled, EventTemplateCopied,
 }
 
 // ValidEventType reports whether t is a known event type.

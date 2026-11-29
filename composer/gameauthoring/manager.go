@@ -19,7 +19,7 @@ import (
 	"github.com/diegobermudez03/playhoot/play/runtime"
 )
 
-//go:generate mockgen -package=gameauthoring -destination=manager_mock_test.go . editableVersionFinder,draftReader,resourceLinkReader,gameSimulator,cardReader,templateFinder,templateCatalog
+//go:generate mockgen -package=gameauthoring -destination=manager_mock_test.go . editableVersionFinder,draftReader,resourceLinkReader,gameSimulator,cardReader,templateFinder,templateCatalog,gameLister,userLimitReader
 
 // editableVersionFinder is Game Management's decision of whether a user may
 // edit, and so read, a game's version being built.
@@ -66,13 +66,16 @@ type Manager struct {
 	catalog   templateCatalog
 	owners    gameOwnershipChecker
 	versions  versionLister
+	games     gameLister
+	limits    userLimitReader
 }
 
-// New constructs a Manager from Game Management's edit authorization, Play's
-// version being built and its version history, Identity's links an AI uses
-// for a game and the Runtime's simulation.
-func New(editions editableVersionFinder, drafts draftReader, links resourceLinkReader, simulator gameSimulator, cards cardReader, templates templateFinder, catalog templateCatalog, owners gameOwnershipChecker, versionHistory versionLister) *Manager {
-	return &Manager{editions: editions, drafts: drafts, links: links, simulator: simulator, cards: cards, templates: templates, catalog: catalog, owners: owners, versions: versionHistory}
+// New constructs a Manager from Game Management's edit authorization, card,
+// game list and template catalog, Play's version being built and its version
+// history, Identity's links an AI uses for a game, the Runtime's simulation
+// and Plan's capacities.
+func New(editions editableVersionFinder, drafts draftReader, links resourceLinkReader, simulator gameSimulator, cards cardReader, templates templateFinder, catalog templateCatalog, owners gameOwnershipChecker, versionHistory versionLister, games gameLister, limits userLimitReader) *Manager {
+	return &Manager{editions: editions, drafts: drafts, links: links, simulator: simulator, cards: cards, templates: templates, catalog: catalog, owners: owners, versions: versionHistory, games: games, limits: limits}
 }
 
 // AILinkStatusRead is whether a game has a live link for an AI, set only

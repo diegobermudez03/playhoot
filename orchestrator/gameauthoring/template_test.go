@@ -18,14 +18,24 @@ const (
 
 func TestCreateGameFromATemplate(t *testing.T) {
 	ctx := context.Background()
-	found := game.Template{Outcome: game.TemplateFound, GameUUID: testTemplateGame, VersionUUID: testTemplateVersion}
-	source := &game.TemplateSource{GameUUID: testTemplateGame, VersionUUID: testTemplateVersion}
+	found := game.Template{
+		Outcome: game.TemplateFound, GameUUID: testTemplateGame, VersionUUID: testTemplateVersion,
+		Name: "Quiz original", PermissionTextVersion: 2,
+	}
+	// The copy starts from the reviewed version and credits it, with the
+	// source name kept so the credit survives the source going away.
+	copied := testCreateRequest("Quiz")
+	copied.Template = &game.TemplateSource{GameUUID: testTemplateGame, VersionUUID: testTemplateVersion}
+	copied.Provenance = &game.ProvenanceRecord{
+		SourceGameUUID: testTemplateGame, SourceVersionUUID: testTemplateVersion,
+		SourceName: "Quiz original", PermissionTextVersion: 2,
+	}
 
 	t.Run("copies_the_template_s_published_version", func(t *testing.T) {
 		manager, deps := newTestManager(t)
 		gomock.InOrder(
 			deps.templates.EXPECT().FindTemplate(ctx, testTemplateGame).Return(found, nil),
-			deps.games.EXPECT().CreateGame(ctx, testUserUUID, "Quiz", testKey, source).Return(game.CreatedGame{GameUUID: testGameUUID, EditionVersionUUID: testVersionUUID}, nil),
+			deps.games.EXPECT().CreateGame(ctx, copied).Return(game.CreatedGame{GameUUID: testGameUUID, EditionVersionUUID: testVersionUUID}, nil),
 			deps.drafts.EXPECT().CreateDraftVersion(ctx, testGameUUID, testVersionUUID, versions.DraftStart{FromVersionUUID: testTemplateVersion, TemplateGameUUID: testTemplateGame}).
 				Return(versions.DraftVersion{Outcome: versions.DraftCreated, Revision: 1}, nil),
 		)
@@ -75,6 +85,11 @@ func TestUseTemplate(t *testing.T) {
 			deps.templates.EXPECT().FindTemplate(ctx, testTemplateGame).Return(found, nil),
 			deps.editions.EXPECT().FindEditableVersion(ctx, testGameUUID, testUserUUID).Return(editable, nil),
 			deps.drafts.EXPECT().ApplyTemplate(ctx, testVersionUUID, template, int64(3), testKey, "mcp").Return(applied, nil),
+			// Combining templates keeps every source, so the credit is
+			// appended once the content has landed.
+			deps.provenances.EXPECT().RecordProvenance(ctx, testGameUUID, game.ProvenanceRecord{
+				SourceGameUUID: testTemplateGame, SourceVersionUUID: testTemplateVersion,
+			}).Return(game.ProvenanceRecorded, nil),
 		)
 
 		edit, err := manager.UseTemplate(ctx, testUserUUID, testGameUUID, testTemplateGame, 3, testKey, "mcp")

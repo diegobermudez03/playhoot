@@ -158,8 +158,8 @@ PH.endpoint({
 PH.endpoint({
   id: 'GET:/v1/games', transport: 'http', access: 'account', status: 'implemented',
   name: 'List my games',
-  summary: 'Lists the caller\'s games. H4 (T-404/T-406): gains name search and category, tag and date filters, each game\'s public state, and the holding capacity for the "X of Y" line (it then invokes the composed my-games read).',
-  invokes: 'game.game-card', networkLimit: DEFAULT_LIMIT
+  summary: 'Lists the caller\'s games with name search and category, tag and date filters, each game\'s public state, and the holding capacity for the "X of Y" line. A plan that cannot answer leaves the capacity line out rather than inventing it.',
+  invokes: 'my-games', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
   id: 'GET:/v1/games/{g}', transport: 'http', access: 'account', status: 'implemented',
@@ -290,13 +290,13 @@ PH.endpoint({
 PH.endpoint({
   id: 'GET:/v1/templates', transport: 'http', access: 'account', status: 'implemented',
   name: 'Featured templates',
-  summary: 'Featured templates and categories (Discovery catalog is empty today).',
+  summary: 'The featured-template selection and the categories that hold templates, from game\'s one catalog.',
   invokes: 'browse-game-templates', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
   id: 'GET:/v1/templates/search', transport: 'http', access: 'account', status: 'implemented',
   name: 'Search templates',
-  summary: 'Search templates by text, category, players, page (Discovery catalog is empty today).',
+  summary: 'Search templates by text, category, language and page, over the games offered as templates.',
   invokes: 'browse-game-templates', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
@@ -515,7 +515,7 @@ PH.endpoint({
 PH.endpoint({ id: 'MCP:list_my_games', transport: 'mcp', access: 'external-ai', status: 'implemented', name: 'list_my_games', summary: 'Lists the user\'s games.', invokes: 'game.game-card', networkLimit: MCP_LIMIT });
 PH.endpoint({ id: 'MCP:create_game', transport: 'mcp', access: 'external-ai', status: 'implemented', name: 'create_game', summary: 'Creates an unpublished game (optional template).', invokes: 'create-game', networkLimit: MCP_LIMIT });
 PH.endpoint({ id: 'MCP:browse_templates', transport: 'mcp', access: 'external-ai', status: 'implemented', name: 'browse_templates', summary: 'Featured templates and categories.', invokes: 'browse-game-templates', networkLimit: MCP_LIMIT });
-PH.endpoint({ id: 'MCP:search_templates', transport: 'mcp', access: 'external-ai', status: 'implemented', name: 'search_templates', summary: 'Search by text, category, players, page.', invokes: 'browse-game-templates', networkLimit: MCP_LIMIT });
+PH.endpoint({ id: 'MCP:search_templates', transport: 'mcp', access: 'external-ai', status: 'implemented', name: 'search_templates', summary: 'Search by text, category, language, page.', invokes: 'browse-game-templates', networkLimit: MCP_LIMIT });
 PH.endpoint({ id: 'MCP:inspect_template', transport: 'mcp', access: 'external-ai', status: 'implemented', name: 'inspect_template', summary: 'Card, brief, manifest, files; never the code.', invokes: 'browse-game-templates', networkLimit: MCP_LIMIT });
 PH.endpoint({ id: 'MCP:read_template_files', transport: 'mcp', access: 'external-ai', status: 'implemented', name: 'read_template_files', summary: 'Reads 1 to 50 files of a template.', invokes: 'browse-game-templates', networkLimit: MCP_LIMIT });
 PH.endpoint({ id: 'MCP:use_template', transport: 'mcp', access: 'external-ai', status: 'implemented', name: 'use_template', summary: 'Resets the draft onto a template, new revision.', invokes: 'edit-draft', networkLimit: MCP_LIMIT });
@@ -622,13 +622,13 @@ PH.endpoint({
   invokes: 'withdraw-game', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
-  id: 'POST:/v1/games/{g}/template', transport: 'http', access: 'account', status: 'planned',
+  id: 'POST:/v1/games/{g}/template', transport: 'http', access: 'account', status: 'implemented',
   name: 'Enable as template',
   summary: 'Enables reuse with the recorded acceptance of the standard permission and the asset-rights confirmation (P05§1,§5).',
   invokes: 'enable-template', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
-  id: 'POST:/v1/games/{g}/template/disable', transport: 'http', access: 'account', status: 'planned',
+  id: 'POST:/v1/games/{g}/template/disable', transport: 'http', access: 'account', status: 'implemented',
   name: 'Disable template',
   summary: 'Stops new copies; existing derivations keep their permissions (P05§4).',
   invokes: 'enable-template', networkLimit: DEFAULT_LIMIT
@@ -694,13 +694,13 @@ PH.endpoint({
   invokes: 'game.admin-taxonomy', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
-  id: 'GET:/admin/v1/featured-templates', transport: 'http', access: 'admin', status: 'planned',
+  id: 'GET:/admin/v1/featured-templates', transport: 'http', access: 'admin', status: 'implemented',
   name: 'Featured templates',
   summary: 'The current featured selection and its history.',
   invokes: 'game.admin-featured-templates', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
-  id: 'POST:/admin/v1/featured-templates', transport: 'http', access: 'admin', status: 'planned',
+  id: 'POST:/admin/v1/featured-templates', transport: 'http', access: 'admin', status: 'implemented',
   name: 'Change featured templates',
   summary: 'Adds, reorders or removes a featured template, with reason.',
   invokes: 'game.admin-featured-templates', networkLimit: DEFAULT_LIMIT

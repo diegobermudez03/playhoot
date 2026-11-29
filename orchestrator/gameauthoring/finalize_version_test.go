@@ -16,11 +16,11 @@ import (
 // releases being published, which these tests decide.
 func newFinishTestManager(t *testing.T) (*Manager, dependencies) {
 	ctrl := gomock.NewController(t)
-	deps := dependencies{games: NewMockgameCreator(ctrl), editions: NewMockeditableVersionFinder(ctrl), drafts: NewMockdraftWriter(ctrl), links: NewMockresourceLinkWriter(ctrl), previews: NewMockpreviewStarter(ctrl), publications: NewMockgamePublisher(ctrl), versions: NewMockversionPublisher(ctrl), cards: NewMockcardNamer(ctrl), templates: NewMocktemplateFinder(ctrl), choices: NewMockversionChooser(ctrl), owners: NewMockgameOwnershipChecker(ctrl), versionFacts: NewMockversionFactsReader(ctrl)}
+	deps := dependencies{games: NewMockgameCreator(ctrl), editions: NewMockeditableVersionFinder(ctrl), drafts: NewMockdraftWriter(ctrl), links: NewMockresourceLinkWriter(ctrl), previews: NewMockpreviewStarter(ctrl), publications: NewMockgamePublisher(ctrl), versions: NewMockversionPublisher(ctrl), cards: NewMockcardNamer(ctrl), templates: NewMocktemplateFinder(ctrl), choices: NewMockversionChooser(ctrl), owners: NewMockgameOwnershipChecker(ctrl), versionFacts: NewMockversionFactsReader(ctrl), limits: NewMockuserLimitReader(ctrl), provenances: NewMockprovenanceRecorder(ctrl)}
 	deps.publications.EXPECT().FindPublication(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
 	gate, market := allowingMarket()
 	deps.market = market
-	return New(gate, deps.games, deps.editions, deps.drafts, deps.links, deps.previews, deps.publications, deps.versions, deps.cards, deps.templates, deps.choices, deps.owners, deps.versionFacts), deps
+	return New(gate, deps.games, deps.editions, deps.drafts, deps.links, deps.previews, deps.publications, deps.versions, deps.cards, deps.templates, deps.choices, deps.owners, deps.versionFacts, deps.limits, deps.provenances), deps
 }
 
 func TestFinishVersion(t *testing.T) {
@@ -175,7 +175,7 @@ func TestFinishVersionRetryOfAnEndedRelease(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	deps := dependencies{publications: NewMockgamePublisher(ctrl)}
 	gate, _ := allowingMarket()
-	m := New(gate, nil, nil, nil, nil, nil, deps.publications, nil, nil, nil, nil, nil, nil)
+	m := New(gate, nil, nil, nil, nil, nil, deps.publications, nil, nil, nil, nil, nil, nil, nil, nil)
 	gomock.InOrder(
 		deps.publications.EXPECT().FindPendingPublication(ctx, testUserUUID, testGameUUID).Return(nil, nil),
 		deps.publications.EXPECT().FindPublication(ctx, testUserUUID, testGameUUID, testKey).Return(&game.Publication{Outcome: game.PublicationCompleted, Release: &release}, nil),

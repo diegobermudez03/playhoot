@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
-	"github.com/diegobermudez03/playhoot/discovery"
 	"github.com/diegobermudez03/playhoot/game"
 )
 
@@ -20,19 +19,22 @@ const (
 func TestBrowseAndSearchTemplates(t *testing.T) {
 	ctx := context.Background()
 	manager, deps := newTestManager(t)
-	featured := []discovery.TemplateEntry{{GameUUID: testTemplateGame, Name: "Quiz", Featured: true}}
-	categories := []discovery.TemplateCategory{{Name: "trivia", Templates: 1}}
-	deps.catalog.EXPECT().Featured(ctx).Return(featured, nil)
-	deps.catalog.EXPECT().Categories(ctx).Return(categories, nil)
-	query := discovery.TemplateQuery{Text: "quiz", Players: 4, Page: 1}
-	deps.catalog.EXPECT().Search(ctx, query).Return(discovery.TemplatePage{Templates: featured}, nil)
+	featured := []game.DiscoveryCard{{GameUUID: testTemplateGame, Name: "Quiz", Template: true}}
+	categories := []game.TemplateCategory{{Slug: "trivia", Templates: 1}}
+	deps.catalog.EXPECT().FeaturedTemplates(ctx).Return(featured, nil)
+	deps.catalog.EXPECT().TemplateCategories(ctx).Return(categories, nil)
+	// The template filter is forced on: this search never reaches a game
+	// nobody may copy.
+	asked := game.DiscoveryQuery{Text: "quiz", Page: 1}
+	deps.catalog.EXPECT().SearchDiscovery(ctx, game.DiscoveryQuery{Text: "quiz", Page: 1, TemplatesOnly: true}).
+		Return(game.DiscoveryPage{Cards: featured, Page: 1}, nil)
 
 	browse, err := manager.BrowseTemplates(ctx)
 	require.NoError(t, err)
 	require.Equal(t, TemplateBrowse{Featured: featured, Categories: categories}, browse)
-	page, err := manager.SearchTemplates(ctx, query)
+	page, err := manager.SearchTemplates(ctx, asked)
 	require.NoError(t, err)
-	require.Equal(t, featured, page.Templates)
+	require.Equal(t, featured, page.Cards)
 }
 
 func TestInspectTemplate(t *testing.T) {

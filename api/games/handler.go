@@ -25,7 +25,7 @@ import (
 	"github.com/diegobermudez03/playhoot/play/runtime"
 )
 
-//go:generate mockgen -package=games -destination=handler_mock_test.go . gameCreator,draftEditor,draftReader,aiLinkOwner,aiLinkStatusReader,linkResolver,resourceGrants,cardManager,publisher,publicationManager,versionHistoryReader,templateReader
+//go:generate mockgen -package=games -destination=handler_mock_test.go . gameCreator,draftEditor,draftReader,aiLinkOwner,aiLinkStatusReader,linkResolver,resourceGrants,cardManager,publisher,publicationManager,versionHistoryReader,templateReader,templateGranter,myGamesReader
 
 // authorizer is Identity's coarse authorization.
 type authorizer interface {
@@ -126,6 +126,7 @@ func (h *Handler) RESTRoutes() []routing.Route {
 	create := auth.Require(h.authorizer, identity.OperationCreateGame)
 	manageVersions := auth.Require(h.authorizer, identity.OperationManageGameVersions)
 	publish := auth.Require(h.authorizer, identity.OperationPublishGame)
+	manageTemplate := auth.Require(h.authorizer, identity.OperationManageOwnTemplate)
 	return []routing.Route{
 		{Pattern: "POST /v1/games", Handler: h.handleCreateGame, Authorization: create},
 		{Pattern: "GET /v1/games", Handler: h.handleListGames, Authorization: edit},
@@ -142,6 +143,8 @@ func (h *Handler) RESTRoutes() []routing.Route {
 		{Pattern: "POST /v1/games/{gameUUID}/unpublish", Handler: h.handleUnpublishGame, Authorization: publish},
 		{Pattern: "POST /v1/games/{gameUUID}/republish", Handler: h.handleRepublishGame, Authorization: publish},
 		{Pattern: "POST /v1/games/{gameUUID}/delete", Handler: h.handleDeleteGame, Authorization: publish},
+		{Pattern: "POST /v1/games/{gameUUID}/template", Handler: h.handleEnableTemplate, Authorization: manageTemplate},
+		{Pattern: "POST /v1/games/{gameUUID}/template/disable", Handler: h.handleDisableTemplate, Authorization: manageTemplate},
 		{Pattern: "POST /v1/games/{gameUUID}/editions", Handler: h.handleOpenEdition, Authorization: edit},
 		{Pattern: "GET /v1/games/{gameUUID}/draft", Handler: h.handleReadDraft, Authorization: edit},
 		{Pattern: "POST /v1/games/{gameUUID}/draft/changes", Handler: h.handleApplyDraftChanges, Authorization: edit},

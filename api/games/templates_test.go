@@ -8,7 +8,6 @@ import (
 	"go.uber.org/mock/gomock"
 
 	composergameauthoring "github.com/diegobermudez03/playhoot/composer/gameauthoring"
-	"github.com/diegobermudez03/playhoot/discovery"
 	"github.com/diegobermudez03/playhoot/game"
 	"github.com/diegobermudez03/playhoot/orchestrator/gameauthoring"
 )
@@ -16,14 +15,17 @@ import (
 const testTemplateGame = "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
 
 func TestHandleTemplates(t *testing.T) {
-	entry := discovery.TemplateEntry{GameUUID: testTemplateGame, Name: "Quiz", Description: "A quiz", Categories: []string{"trivia"}, PlayersMin: 1, PlayersMax: 30, Languages: []string{"es"}, AspectRatio: "16:9", Featured: true}
-	entryJSON := `{"game_uuid":"` + testTemplateGame + `","name":"Quiz","description":"A quiz","categories":["trivia"],"players_min":1,"players_max":30,"languages":["es"],"aspect_ratio":"16:9","uses_keyboard":false,"uses_pointer_hover":false,"featured":true}`
+	entry := game.DiscoveryCard{
+		GameUUID: testTemplateGame, Name: "Quiz", Description: "A quiz", CategorySlug: "trivia", TagSlugs: []string{"kids"},
+		PlayersMin: 1, PlayersMax: 30, Languages: []string{"es"}, Devices: "any", Template: true,
+	}
+	entryJSON := `{"game_uuid":"` + testTemplateGame + `","name":"Quiz","description":"A quiz","category":"trivia","tags":["kids"],"academic":false,"players_min":1,"players_max":30,"languages":["es"],"devices":"any"}`
 
 	t.Run("browse", func(t *testing.T) {
 		run(t, map[string]func(t *testing.T, deps dependencies) test{
 			"featured_and_categories": func(t *testing.T, deps dependencies) test {
-				deps.template.EXPECT().BrowseTemplates(gomock.Any()).Return(composergameauthoring.TemplateBrowse{Featured: []discovery.TemplateEntry{entry}, Categories: []discovery.TemplateCategory{{Name: "trivia", Templates: 1}}}, nil)
-				return test{method: http.MethodGet, target: "/", expectedCode: http.StatusOK, expectedBody: `{"featured":[` + entryJSON + `],"categories":[{"name":"trivia","templates":1}]}`}
+				deps.template.EXPECT().BrowseTemplates(gomock.Any()).Return(composergameauthoring.TemplateBrowse{Featured: []game.DiscoveryCard{entry}, Categories: []game.TemplateCategory{{Slug: "trivia", Names: map[string]string{"en": "Trivia"}, Templates: 1}}}, nil)
+				return test{method: http.MethodGet, target: "/", expectedCode: http.StatusOK, expectedBody: `{"featured":[` + entryJSON + `],"categories":[{"slug":"trivia","names":{"en":"Trivia"},"templates":1}]}`}
 			},
 			"an_empty_catalog": func(t *testing.T, deps dependencies) test {
 				deps.template.EXPECT().BrowseTemplates(gomock.Any()).Return(composergameauthoring.TemplateBrowse{}, nil)
@@ -34,9 +36,10 @@ func TestHandleTemplates(t *testing.T) {
 
 	t.Run("search", func(t *testing.T) {
 		run(t, map[string]func(t *testing.T, deps dependencies) test{
-			"words_category_players_and_page": func(t *testing.T, deps dependencies) test {
-				deps.template.EXPECT().SearchTemplates(gomock.Any(), discovery.TemplateQuery{Text: "quiz", Category: "trivia", Players: 4, Page: 2}).Return(discovery.TemplatePage{Templates: []discovery.TemplateEntry{entry}, More: true}, nil)
-				return test{method: http.MethodGet, target: "/?q=quiz&category=trivia&players=4&page=2", expectedCode: http.StatusOK, expectedBody: `{"page":2,"templates":[` + entryJSON + `],"more":true}`}
+			"words_category_language_and_page": func(t *testing.T, deps dependencies) test {
+				deps.template.EXPECT().SearchTemplates(gomock.Any(), game.DiscoveryQuery{Text: "quiz", CategorySlug: "trivia", Language: "es", Page: 2}).
+					Return(game.DiscoveryPage{Cards: []game.DiscoveryCard{entry}, More: true, Page: 2}, nil)
+				return test{method: http.MethodGet, target: "/?q=quiz&category=trivia&language=es&page=2", expectedCode: http.StatusOK, expectedBody: `{"page":2,"templates":[` + entryJSON + `],"more":true}`}
 			},
 			"a_bad_page": func(t *testing.T, deps dependencies) test {
 				return test{method: http.MethodGet, target: "/?page=0", expectedCode: http.StatusBadRequest}
@@ -67,7 +70,7 @@ func TestHandleTemplates(t *testing.T) {
 			"not_a_template": func(t *testing.T, deps dependencies) test {
 				deps.template.EXPECT().InspectTemplate(gomock.Any(), testTemplateGame).Return(composergameauthoring.TemplateRead{}, nil)
 				return test{method: http.MethodGet, target: "/", pathValues: map[string]string{"templateGameUUID": testTemplateGame}, expectedCode: http.StatusNotFound,
-					expectedBody: `{"code":"template_not_found","message":"no published game allowed as a template has that uuid"}`}
+					expectedBody: `{"code":"template_not_found","message":"no game offered in Discovery and allowed as a template has that uuid"}`}
 			},
 		}, func(h *Handler) http.HandlerFunc { return h.handleInspectTemplate })
 	})
@@ -133,7 +136,7 @@ func TestCreateGameFromATemplate(t *testing.T) {
 		"not_a_template": func(t *testing.T, deps dependencies) test {
 			deps.creator.EXPECT().CreateGame(gomock.Any(), callerUUID, "Quiz", "key-1", testTemplateGame, "").Return(gameauthoring.CreatedGame{}, gameauthoring.ErrTemplateNotFound)
 			return test{method: http.MethodPost, target: "/v1/games", body: `{"name":"Quiz","idempotency_key":"key-1","template_game_uuid":"` + testTemplateGame + `"}`, expectedCode: http.StatusNotFound,
-				expectedBody: `{"code":"template_not_found","message":"no published game allowed as a template has that uuid"}`}
+				expectedBody: `{"code":"template_not_found","message":"no game offered in Discovery and allowed as a template has that uuid"}`}
 		},
 	}, func(h *Handler) http.HandlerFunc { return h.handleCreateGame })
 }

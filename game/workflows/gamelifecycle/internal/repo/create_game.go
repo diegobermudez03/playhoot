@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/diegobermudez03/playhoot/game"
+	"github.com/diegobermudez03/playhoot/game/internal/storage/provenance"
 )
 
 // CreateGameRequest is a claimed Game-creation idempotency request. GameID is
@@ -199,4 +200,46 @@ func (r *Repo) FindCreatedGame(ctx context.Context, tx *gorm.DB, gameID uint) (*
 	}
 	created.CreatedAt = created.CreatedAt.UTC()
 	return &created, nil
+}
+
+// CountOwnedGames counts the games ownerUUID holds right now, drafts
+// included: what the saved-games capacity is measured against. A deleted
+// game frees its place.
+func (r *Repo) CountOwnedGames(ctx context.Context, tx *gorm.DB, ownerUUID string) (int, error) {
+	var counts []int
+	if err := tx.WithContext(ctx).Raw(`
+		SELECT COUNT(*) FROM games WHERE owner_uuid = ? AND deleted_at IS NULL
+	`, ownerUUID).Scan(&counts).Error; err != nil {
+		return 0, fmt.Errorf("counting the owner's games: %s", err)
+	}
+	if len(counts) == 0 {
+		return 0, nil
+	}
+	return counts[0], nil
+}
+
+// CountCreationsSince counts the creation requests ownerUUID made from
+// since onwards: the rolling window the creations capacity is measured
+// over. The requests are the record of creations as they actually happened,
+// so deleting a game never gives one back.
+func (r *Repo) CountCreationsSince(ctx context.Context, tx *gorm.DB, ownerUUID string, since time.Time) (int, error) {
+	var counts []int
+	if err := tx.WithContext(ctx).Raw(`
+		SELECT COUNT(*) FROM game_create_requests WHERE owner_uuid = ? AND created_at >= ?
+	`, ownerUUID, since).Scan(&counts).Error; err != nil {
+		return 0, fmt.Errorf("counting the owner's creations: %s", err)
+	}
+	if len(counts) == 0 {
+		return 0, nil
+	}
+	return counts[0], nil
+}
+
+// AppendProvenance credits the template gameID was copied from, and reports
+// whether a row was written: the same source twice adds nothing.
+func (r *Repo) AppendProvenance(ctx context.Context, tx *gorm.DB, gameID uint, record game.ProvenanceRecord, at time.Time) (bool, error) {
+	return provenance.Append(ctx, tx, gameID, provenance.Record{
+		SourceGameUUID: record.SourceGameUUID, SourceVersionUUID: record.SourceVersionUUID,
+		SourceName: record.SourceName, PermissionTextVersion: record.PermissionTextVersion,
+	}, at)
 }

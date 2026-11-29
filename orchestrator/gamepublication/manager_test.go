@@ -22,7 +22,9 @@ type dependencies struct {
 	facts    *MockversionFactsReader
 	games    *Mockpublications
 	reviews  *Mockreviews
-	measures *Mockmeasures
+	measures    *Mockmeasures
+	templates   *MocktemplateManager
+	permissions *MockpermissionTexts
 }
 
 func newManager(t *testing.T) (*Manager, dependencies) {
@@ -31,8 +33,9 @@ func newManager(t *testing.T) (*Manager, dependencies) {
 	deps := dependencies{
 		gate: NewMockgate(ctrl), facts: NewMockversionFactsReader(ctrl), games: NewMockpublications(ctrl),
 		reviews: NewMockreviews(ctrl), measures: NewMockmeasures(ctrl),
+		templates: NewMocktemplateManager(ctrl), permissions: NewMockpermissionTexts(ctrl),
 	}
-	return New(deps.gate, deps.facts, deps.games, deps.reviews, deps.measures), deps
+	return New(deps.gate, deps.facts, deps.games, deps.reviews, deps.measures, deps.templates, deps.permissions), deps
 }
 
 func TestRequestPublication(t *testing.T) {

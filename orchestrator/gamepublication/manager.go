@@ -1,6 +1,7 @@
 // Package gamepublication runs the writes that make a game public and take
 // it back out: asking for a publication, deciding the review, the owner's
-// withdrawal, return and deletion, and the administrative block.
+// withdrawal, return and deletion, the administrative block, and the
+// separate decision of letting others reuse the game as a template.
 package gamepublication
 
 import (
@@ -12,7 +13,7 @@ import (
 	"github.com/diegobermudez03/playhoot/play/versions"
 )
 
-//go:generate mockgen -package=gamepublication -destination=manager_mock_test.go . gate,versionFactsReader,publications,reviews,measures
+//go:generate mockgen -package=gamepublication -destination=manager_mock_test.go . gate,versionFactsReader,publications,reviews,measures,templateManager,permissionTexts
 
 // gate is the market-and-age check in front of an adult function.
 type gate interface {
@@ -56,9 +57,11 @@ type Manager struct {
 	games        publications
 	reviews      reviews
 	measures     measures
+	templates    templateManager
+	permissions  permissionTexts
 }
 
 // New constructs a Manager.
-func New(gate gate, versionFacts versionFactsReader, games publications, reviews reviews, measures measures) *Manager {
-	return &Manager{gate: gate, versionFacts: versionFacts, games: games, reviews: reviews, measures: measures}
+func New(gate gate, versionFacts versionFactsReader, games publications, reviews reviews, measures measures, templates templateManager, permissions permissionTexts) *Manager {
+	return &Manager{gate: gate, versionFacts: versionFacts, games: games, reviews: reviews, measures: measures, templates: templates, permissions: permissions}
 }

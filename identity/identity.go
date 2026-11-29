@@ -60,6 +60,14 @@ const (
 	// requires a real account.
 	OperationPublishGame Operation = "PUBLISH_GAME"
 
+	// OperationManageOwnTemplate is letting others reuse one's own game as
+	// a template, or stopping new copies. It requires a real account.
+	OperationManageOwnTemplate Operation = "MANAGE_OWN_TEMPLATE"
+
+	// OperationManageFeaturedTemplates is reading and changing the bounded
+	// selection of templates Playhoot puts first.
+	OperationManageFeaturedTemplates Operation = "MANAGE_FEATURED_TEMPLATES"
+
 	// OperationReviewPublications is reading the publication review queue
 	// and deciding the submitted combinations.
 	OperationReviewPublications Operation = "REVIEW_PUBLICATIONS"

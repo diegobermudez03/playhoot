@@ -153,10 +153,13 @@ const (
 	TextClassDataAgreement TextKind = "class-data-agreement"
 	// TextMarketing is the optional marketing consent; it can be withdrawn.
 	TextMarketing TextKind = "marketing"
+	// TextTemplatePermission is the standard permission a creator accepts to
+	// let others reuse their game as a template.
+	TextTemplatePermission TextKind = "template-permission"
 )
 
 // TextKinds lists every TextKind.
-var TextKinds = []TextKind{TextTerms, TextOwnData, TextClassDataAgreement, TextMarketing}
+var TextKinds = []TextKind{TextTerms, TextOwnData, TextClassDataAgreement, TextMarketing, TextTemplatePermission}
 
 // Languages are the languages texts are published in.
 var Languages = []string{"es", "en", "pt"}

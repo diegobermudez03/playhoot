@@ -182,3 +182,14 @@ const (
 	// UsageUnknownGame means no game has that uuid, so nothing was counted.
 	UsageUnknownGame UsageOutcome = "unknown_game"
 )
+
+// TemplateCategory is one category of the template catalog, with how many
+// templates are filed under it right now.
+type TemplateCategory struct {
+	Slug      string
+	Names     map[string]string
+	Templates int
+}
+
+// MaxFeaturedShown is how many featured templates one browse answers.
+const MaxFeaturedShown = MaxFeaturedTemplates

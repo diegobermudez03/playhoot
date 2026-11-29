@@ -13,6 +13,7 @@ import (
 	"github.com/diegobermudez03/playhoot/compliance"
 	"github.com/diegobermudez03/playhoot/game/usecases/deleteusergames"
 	"github.com/diegobermudez03/playhoot/game/usecases/findtemplate"
+	"github.com/diegobermudez03/playhoot/game/usecases/recordprovenance"
 	"github.com/diegobermudez03/playhoot/identity"
 	"github.com/diegobermudez03/playhoot/identity/usecases/authorize"
 	"github.com/diegobermudez03/playhoot/identity/usecases/createguest"
@@ -28,6 +29,7 @@ import (
 	"github.com/diegobermudez03/playhoot/orchestrator/accountcleanup"
 	"github.com/diegobermudez03/playhoot/orchestrator/gameauthoring"
 	"github.com/diegobermudez03/playhoot/orchestrator/marketgate"
+	"github.com/diegobermudez03/playhoot/plan/usecases/getuserlimits"
 	"github.com/diegobermudez03/playhoot/play/storage"
 	"github.com/diegobermudez03/playhoot/play/session/usecases/anonymizeuser"
 	"github.com/diegobermudez03/playhoot/play/versions/workflows/versiondrafting"
@@ -108,7 +110,7 @@ func TestH3Walkthrough(t *testing.T) {
 	store, _, err := storage.Open(ctx, "", "")
 	require.NoError(t, err)
 	drafts := versiondrafting.New(db, store, s.versionsQ)
-	authoring := gameauthoring.New(gate, s.games, nil, drafts, nil, nil, s.games, drafts, nil, findtemplate.New(db), nil, nil, nil)
+	authoring := gameauthoring.New(gate, s.games, nil, drafts, nil, nil, s.games, drafts, nil, findtemplate.New(db), nil, nil, nil, getuserlimits.New(db), recordprovenance.New(db))
 
 	// signInByCode asks for a code and submits it, as a person does.
 	signInByCode := func(t *testing.T, address string, guest identity.Credentials) identity.Credentials {

@@ -12,11 +12,15 @@ const (
 	AnalyticsGameCreated          = "game-created"
 	AnalyticsPublicationRequested = "publication-requested"
 	AnalyticsPublicationDecided   = "publication-decided"
+	AnalyticsTemplateEnabled      = "template-enabled"
+	AnalyticsTemplateCopied       = "template-copied"
 	AnalyticsAccountKind          = "personal"
 	AnalyticsPlanKind             = "free"
 	analyticsKeyGamePrefix        = "game-created:"
 	analyticsKeyRequestedPrefix   = "publication-requested:"
 	analyticsKeyDecidedPrefix     = "publication-decided:"
+	analyticsKeyTemplatePrefix    = "template-enabled:"
+	analyticsKeyCopiedPrefix      = "template-copied:"
 )
 
 // AnalyticsEvent is the analytics-event task payload Game enqueues.
@@ -57,5 +61,25 @@ func PublicationDecidedEvent(ownerUUID string, gameUUID string, publicationUUID 
 		EventType: AnalyticsPublicationDecided, UserRef: ownerUUID, AccountKind: AnalyticsAccountKind, PlanKind: AnalyticsPlanKind,
 		EntityRef: gameUUID, Properties: map[string]any{"publication": publicationUUID, "status": status},
 		IdempotencyKey: analyticsKeyDecidedPrefix + publicationUUID, OccurredAt: at,
+	}
+}
+
+// TemplateEnabledEvent is the event of ownerUUID letting others reuse
+// gameUUID under version permissionTextVersion of the standard permission.
+func TemplateEnabledEvent(ownerUUID string, gameUUID string, permissionTextVersion int, at time.Time) AnalyticsEvent {
+	return AnalyticsEvent{
+		EventType: AnalyticsTemplateEnabled, UserRef: ownerUUID, AccountKind: AnalyticsAccountKind, PlanKind: AnalyticsPlanKind,
+		EntityRef: gameUUID, Properties: map[string]any{"permission_text_version": permissionTextVersion},
+		IdempotencyKey: analyticsKeyTemplatePrefix + gameUUID + ":" + at.UTC().Format(time.RFC3339Nano), OccurredAt: at,
+	}
+}
+
+// TemplateCopiedEvent is the event of ownerUUID creating gameUUID from the
+// template sourceGameUUID.
+func TemplateCopiedEvent(ownerUUID string, gameUUID string, sourceGameUUID string, at time.Time) AnalyticsEvent {
+	return AnalyticsEvent{
+		EventType: AnalyticsTemplateCopied, UserRef: ownerUUID, AccountKind: AnalyticsAccountKind, PlanKind: AnalyticsPlanKind,
+		EntityRef: gameUUID, Properties: map[string]any{"source_game": sourceGameUUID},
+		IdempotencyKey: analyticsKeyCopiedPrefix + gameUUID, OccurredAt: at,
 	}
 }

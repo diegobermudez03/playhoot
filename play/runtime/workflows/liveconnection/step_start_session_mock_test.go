@@ -10,11 +10,11 @@
 package liveconnection
 
 import (
-	"github.com/diegobermudez03/playhoot/play/versions"
 	context "context"
 	reflect "reflect"
 
 	session "github.com/diegobermudez03/playhoot/play/session"
+	versions "github.com/diegobermudez03/playhoot/play/versions"
 	gomock "go.uber.org/mock/gomock"
 )
 

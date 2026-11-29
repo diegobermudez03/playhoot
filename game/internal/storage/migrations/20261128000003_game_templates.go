@@ -5,11 +5,10 @@ import (
 	"gorm.io/gorm"
 )
 
-// migration20261128000003GameTemplates adds the two tables Discovery already
-// reads about reuse: whether a game is currently offered as a template, and
-// where a game came from, which the credits on its public card name. The
-// operations that write them arrive with the templates work; the tables ship
-// here so the catalog reads one shape from the start.
+// migration20261128000003GameTemplates adds the three tables reuse needs:
+// whether a game is currently offered as a template, where a game came from,
+// which the credits on its public card name, and the bounded selection of
+// templates Playhoot puts first.
 func migration20261128000003GameTemplates() *gormigrate.Migration {
 	return &gormigrate.Migration{
 		ID: "20261128000003_game_templates",
@@ -42,6 +41,26 @@ func migration20261128000003GameTemplates() *gormigrate.Migration {
 				)`,
 				`CREATE INDEX game_provenances_game_idx ON game_provenances (game_id, id)`,
 				`CREATE INDEX game_provenances_source_idx ON game_provenances (source_game_uuid)`,
+				// The same source version is recorded once per derived game,
+				// so applying a template twice adds no second credit.
+				`CREATE UNIQUE INDEX game_provenances_once_idx ON game_provenances (game_id, source_game_uuid, source_version_uuid)`,
+
+				// The administrative selection of templates shown first. A
+				// row is removed by marking it, never deleted, so who chose
+				// it and why survives.
+				`CREATE TABLE game_featured_templates (
+					id BIGSERIAL PRIMARY KEY,
+					game_id BIGINT NOT NULL,
+					position INT NOT NULL DEFAULT 0,
+					created_by_user_uuid UUID NULL,
+					reason TEXT NOT NULL DEFAULT '',
+					removed_at TIMESTAMPTZ NULL,
+					created_at TIMESTAMPTZ NOT NULL
+				)`,
+				// One game is in the selection at most once at a time.
+				`CREATE UNIQUE INDEX game_featured_templates_live_idx ON game_featured_templates (game_id) WHERE removed_at IS NULL`,
+				// Reading the selection in its order.
+				`CREATE INDEX game_featured_templates_order_idx ON game_featured_templates (position, id) WHERE removed_at IS NULL`,
 			}
 			for _, statement := range statements {
 				if err := tx.Exec(statement).Error; err != nil {
@@ -51,7 +70,7 @@ func migration20261128000003GameTemplates() *gormigrate.Migration {
 			return nil
 		},
 		Rollback: func(tx *gorm.DB) error {
-			return tx.Exec(`DROP TABLE game_provenances, game_template_grants`).Error
+			return tx.Exec(`DROP TABLE game_featured_templates, game_provenances, game_template_grants`).Error
 		},
 	}
 }

@@ -57,6 +57,9 @@ func migration20261101000000GameEditions() *gormigrate.Migration {
 					UNIQUE (owner_uuid, idempotency_key)
 				)`,
 				`CREATE INDEX game_create_requests_game_id_idx ON game_create_requests (game_id)`,
+				// Counting one owner's creations inside the rolling window
+				// the plan's creation capacity is measured over.
+				`CREATE INDEX game_create_requests_owner_window_idx ON game_create_requests (owner_uuid, created_at DESC)`,
 			}
 			for _, statement := range statements {
 				if err := tx.Exec(statement).Error; err != nil {

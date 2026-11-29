@@ -15,7 +15,6 @@ import (
 	composerdiscovery "github.com/diegobermudez03/playhoot/composer/discovery"
 	composergameauthoring "github.com/diegobermudez03/playhoot/composer/gameauthoring"
 	"github.com/diegobermudez03/playhoot/composer/mydata"
-	"github.com/diegobermudez03/playhoot/discovery"
 	"github.com/diegobermudez03/playhoot/game"
 	"github.com/diegobermudez03/playhoot/identity"
 	"github.com/diegobermudez03/playhoot/orchestrator/gameauthoring"
@@ -189,7 +188,7 @@ type draftReader interface {
 	ListDraftRevisions(ctx context.Context, userUUID string, gameUUID string, before int64, limit int) (composergameauthoring.DraftRevisions, error)
 	ReadDraftChanges(ctx context.Context, userUUID string, gameUUID string, since int64, upTo int64) (composergameauthoring.DraftChanges, error)
 	BrowseTemplates(ctx context.Context) (composergameauthoring.TemplateBrowse, error)
-	SearchTemplates(ctx context.Context, query discovery.TemplateQuery) (discovery.TemplatePage, error)
+	SearchTemplates(ctx context.Context, query game.DiscoveryQuery) (game.DiscoveryPage, error)
 	InspectTemplate(ctx context.Context, templateGameUUID string) (composergameauthoring.TemplateRead, error)
 	ReadTemplateFiles(ctx context.Context, templateGameUUID string, paths []string) (composergameauthoring.TemplateFiles, error)
 	ReadDraftDiff(ctx context.Context, userUUID string, gameUUID string, from int64, to int64, onlyPath string) (composergameauthoring.DraftDiff, error)
@@ -246,11 +245,20 @@ type placeRequirementReader interface {
 }
 
 // Discovery is what the public catalog's endpoints need: the composed read
-// and the administrator's management of the vocabularies.
+// and the administrator's management of the vocabularies and of the
+// featured-template selection.
 type Discovery struct {
 	Catalog         catalogReader
 	TaxonomyReads   taxonomyReader
 	TaxonomyChanges taxonomyChanger
+	Featured        featuredTemplates
+}
+
+// featuredTemplates is the administrator's bounded selection of templates
+// Playhoot puts first.
+type featuredTemplates interface {
+	ReadFeaturedTemplates(ctx context.Context) (game.FeaturedSelection, error)
+	ChangeFeaturedTemplates(ctx context.Context, command game.FeaturedCommand) (game.FeaturedResult, error)
 }
 
 // taxonomyReader is Game Management's read of the vocabularies; the

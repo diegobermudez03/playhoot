@@ -26,6 +26,7 @@ var draftTitles = map[compliance.TextKind]string{
 	compliance.TextOwnData:            "Processing of your own data",
 	compliance.TextClassDataAgreement: "Class data processing agreement",
 	compliance.TextMarketing:          "Marketing communications",
+	compliance.TextTemplatePermission: "Standard template reuse permission",
 }
 
 // SeedDraftTexts publishes version 1 of every kind and language as a draft

@@ -47,6 +47,7 @@ type dependencies struct {
 	catalog  *MockcatalogReader
 	taxonomy *MocktaxonomyReader
 	changes  *MocktaxonomyChanger
+	featured *MockfeaturedTemplates
 }
 
 func newHandler(t *testing.T) (*Handler, dependencies) {
@@ -54,8 +55,9 @@ func newHandler(t *testing.T) (*Handler, dependencies) {
 	ctrl := gomock.NewController(t)
 	deps := dependencies{
 		catalog: NewMockcatalogReader(ctrl), taxonomy: NewMocktaxonomyReader(ctrl), changes: NewMocktaxonomyChanger(ctrl),
+		featured: NewMockfeaturedTemplates(ctrl),
 	}
-	return NewHandler(stubAuthorizer{}, deps.catalog, deps.taxonomy, deps.changes), deps
+	return NewHandler(stubAuthorizer{}, deps.catalog, deps.taxonomy, deps.changes, deps.featured), deps
 }
 
 func serve(t *testing.T, h *Handler, method string, path string, token string, body string) *httptest.ResponseRecorder {

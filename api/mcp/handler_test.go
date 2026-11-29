@@ -20,7 +20,6 @@ import (
 
 	"github.com/diegobermudez03/playhoot/api/games"
 	"github.com/diegobermudez03/playhoot/api/internal/httpx"
-	"github.com/diegobermudez03/playhoot/discovery"
 	"github.com/diegobermudez03/playhoot/game"
 	"github.com/diegobermudez03/playhoot/identity"
 )
@@ -52,7 +51,7 @@ type fakeGames struct {
 	from     int64
 
 	simulations   []games.SimulateRequest
-	templateQuery discovery.TemplateQuery
+	templateQuery game.DiscoveryQuery
 	useTemplate   games.UseTemplateRequest
 	created       []games.CreateGameRequest
 	stateRead     []any
@@ -131,7 +130,7 @@ func (f *fakeGames) BrowseTemplates(ctx context.Context) (*games.BrowseTemplates
 	return &games.BrowseTemplatesResponse{Featured: []games.TemplateEntryResponse{}, Categories: []games.TemplateCategoryResponse{}}, f.refusal
 }
 
-func (f *fakeGames) SearchTemplates(ctx context.Context, query discovery.TemplateQuery) (*games.SearchTemplatesResponse, *games.Refusal) {
+func (f *fakeGames) SearchTemplates(ctx context.Context, query game.DiscoveryQuery) (*games.SearchTemplatesResponse, *games.Refusal) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.templateQuery = query
@@ -336,8 +335,8 @@ func TestReadToolsAnswerOnlyWhatIsAsked(t *testing.T) {
 	require.Equal(t, "<!-- examples/quiz.md, toolchain tc-1 -->\n# examples/quiz.md\n", call("get_sdk_doc", map[string]any{"page": "examples/quiz.md"}))
 
 	require.Contains(t, call("browse_templates", map[string]any{}), `"featured":[]`)
-	call("search_templates", map[string]any{"query": "quiz", "category": "trivia", "players": 4})
-	require.Equal(t, discovery.TemplateQuery{Text: "quiz", Category: "trivia", Players: 4}, fake.templateQuery)
+	call("search_templates", map[string]any{"query": "quiz", "category": "trivia", "language": "es"})
+	require.Equal(t, game.DiscoveryQuery{Text: "quiz", CategorySlug: "trivia", Language: "es"}, fake.templateQuery)
 	require.Contains(t, call("inspect_template", map[string]any{"template_game_uuid": "t1"}), `"name":"Quiz"`)
 	call("read_template_files", map[string]any{"template_game_uuid": "t1", "paths": []string{"server/game.ts"}})
 	require.Equal(t, []string{"server/game.ts"}, fake.paths)

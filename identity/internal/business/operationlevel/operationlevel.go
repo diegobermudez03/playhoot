@@ -21,6 +21,8 @@ var required = map[identity.Operation]identity.Level{
 	identity.OperationEditGame:                   identity.LevelAccount,
 	identity.OperationManageGameVersions:         identity.LevelAccount,
 	identity.OperationPublishGame:                identity.LevelAccount,
+	identity.OperationManageOwnTemplate:          identity.LevelAccount,
+	identity.OperationManageFeaturedTemplates:    identity.LevelAdmin,
 	identity.OperationReviewPublications:         identity.LevelAdmin,
 	identity.OperationManageGameBlocks:           identity.LevelAdmin,
 	identity.OperationManageTaxonomy:             identity.LevelAdmin,

@@ -11,7 +11,7 @@ import (
 
 	"github.com/diegobermudez03/playhoot/api/internal/httpx"
 	composergameauthoring "github.com/diegobermudez03/playhoot/composer/gameauthoring"
-	"github.com/diegobermudez03/playhoot/discovery"
+	"github.com/diegobermudez03/playhoot/game"
 	"github.com/diegobermudez03/playhoot/logging"
 	"github.com/diegobermudez03/playhoot/orchestrator/gameauthoring"
 )
@@ -19,7 +19,7 @@ import (
 // templateReader finds and reads templates: anyone signed in may.
 type templateReader interface {
 	BrowseTemplates(ctx context.Context) (composergameauthoring.TemplateBrowse, error)
-	SearchTemplates(ctx context.Context, query discovery.TemplateQuery) (discovery.TemplatePage, error)
+	SearchTemplates(ctx context.Context, query game.DiscoveryQuery) (game.DiscoveryPage, error)
 	InspectTemplate(ctx context.Context, templateGameUUID string) (composergameauthoring.TemplateRead, error)
 	ReadTemplateFiles(ctx context.Context, templateGameUUID string, paths []string) (composergameauthoring.TemplateFiles, error)
 }
@@ -30,25 +30,26 @@ const (
 	maxTemplateFiles = 50
 )
 
-// TemplateEntryResponse is one template as the catalog lists it.
+// TemplateEntryResponse is one template as the catalog lists it: the
+// approved snapshot its owner offers, never the card they are editing now.
 type TemplateEntryResponse struct {
-	GameUUID         string   `json:"game_uuid"`
-	Name             string   `json:"name"`
-	Description      string   `json:"description"`
-	Categories       []string `json:"categories"`
-	PlayersMin       int      `json:"players_min"`
-	PlayersMax       int      `json:"players_max"`
-	Languages        []string `json:"languages"`
-	AspectRatio      string   `json:"aspect_ratio,omitempty"`
-	UsesKeyboard     bool     `json:"uses_keyboard"`
-	UsesPointerHover bool     `json:"uses_pointer_hover"`
-	Featured         bool     `json:"featured"`
+	GameUUID    string   `json:"game_uuid"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Category    string   `json:"category,omitempty"`
+	Tags        []string `json:"tags"`
+	Academic    bool     `json:"academic"`
+	PlayersMin  int      `json:"players_min"`
+	PlayersMax  int      `json:"players_max"`
+	Languages   []string `json:"languages"`
+	Devices     string   `json:"devices,omitempty"`
 }
 
 // TemplateCategoryResponse is a category and how many templates it holds.
 type TemplateCategoryResponse struct {
-	Name      string `json:"name"`
-	Templates int    `json:"templates"`
+	Slug      string            `json:"slug"`
+	Names     map[string]string `json:"names"`
+	Templates int               `json:"templates"`
 }
 
 // BrowseTemplatesResponse is where finding a template starts.
@@ -94,20 +95,20 @@ type UseTemplateRequest struct {
 	IdempotencyKey   string `json:"idempotency_key"`
 }
 
-func entriesBody(entries []discovery.TemplateEntry) []TemplateEntryResponse {
+func entriesBody(entries []game.DiscoveryCard) []TemplateEntryResponse {
 	body := make([]TemplateEntryResponse, len(entries))
 	for i, entry := range entries {
-		categories, languages := entry.Categories, entry.Languages
-		if categories == nil {
-			categories = []string{}
+		tags, languages := entry.TagSlugs, entry.Languages
+		if tags == nil {
+			tags = []string{}
 		}
 		if languages == nil {
 			languages = []string{}
 		}
 		body[i] = TemplateEntryResponse{
-			GameUUID: entry.GameUUID, Name: entry.Name, Description: entry.Description, Categories: categories,
-			PlayersMin: entry.PlayersMin, PlayersMax: entry.PlayersMax, Languages: languages, AspectRatio: entry.AspectRatio,
-			UsesKeyboard: entry.UsesKeyboard, UsesPointerHover: entry.UsesPointerHover, Featured: entry.Featured,
+			GameUUID: entry.GameUUID, Name: entry.Name, Description: entry.Description,
+			Category: entry.CategorySlug, Tags: tags, Academic: entry.Academic,
+			PlayersMin: entry.PlayersMin, PlayersMax: entry.PlayersMax, Languages: languages, Devices: entry.Devices,
 		}
 	}
 	return body
@@ -129,45 +130,46 @@ func (h *Handler) BrowseTemplates(ctx context.Context) (*BrowseTemplatesResponse
 	}
 	categories := make([]TemplateCategoryResponse, len(browse.Categories))
 	for i, category := range browse.Categories {
-		categories[i] = TemplateCategoryResponse{Name: category.Name, Templates: category.Templates}
+		names := category.Names
+		if names == nil {
+			names = map[string]string{}
+		}
+		categories[i] = TemplateCategoryResponse{Slug: category.Slug, Names: names, Templates: category.Templates}
 	}
 	return &BrowseTemplatesResponse{Featured: entriesBody(browse.Featured), Categories: categories}, nil
 }
 
-// handleSearchTemplates answers a page of templates: ?q=words&category=c&players=n&page=p.
+// handleSearchTemplates answers a page of templates:
+// ?q=words&category=c&language=l&page=p.
 func (h *Handler) handleSearchTemplates(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
-	search := discovery.TemplateQuery{Text: query.Get("q"), Category: query.Get("category"), Page: 1}
-	for name, target := range map[string]*int{"players": &search.Players, "page": &search.Page} {
-		raw := query.Get(name)
-		if raw == "" {
-			continue
-		}
+	search := game.DiscoveryQuery{
+		Text: query.Get("q"), CategorySlug: query.Get("category"), Language: query.Get("language"), Page: 1,
+	}
+	if raw := query.Get("page"); raw != "" {
 		parsed, err := strconv.Atoi(raw)
 		if err != nil || parsed < 1 {
-			httpx.WriteError(w, http.StatusBadRequest, name+" must be a positive integer")
+			httpx.WriteError(w, http.StatusBadRequest, "page must be a positive integer")
 			return
 		}
-		*target = parsed
+		search.Page = parsed
 	}
 	page, refusal := h.SearchTemplates(r.Context(), search)
 	writeTemplateAnswer(w, page, refusal)
 }
 
-// SearchTemplates answers one page of the templates query matches.
-func (h *Handler) SearchTemplates(ctx context.Context, query discovery.TemplateQuery) (*SearchTemplatesResponse, *Refusal) {
+// SearchTemplates answers one page of the query matches among the games
+// offered as templates.
+func (h *Handler) SearchTemplates(ctx context.Context, query game.DiscoveryQuery) (*SearchTemplatesResponse, *Refusal) {
 	if query.Page < 1 {
 		query.Page = 1
-	}
-	if query.Players < 0 {
-		return nil, refuse(http.StatusBadRequest, "players must be a positive integer")
 	}
 	page, err := h.templates.SearchTemplates(ctx, query)
 	if err != nil {
 		logging.LogError(ctx, err)
 		return nil, refuse(http.StatusInternalServerError, "searching templates failed")
 	}
-	return &SearchTemplatesResponse{Page: query.Page, Templates: entriesBody(page.Templates), More: page.More}, nil
+	return &SearchTemplatesResponse{Page: page.Page, Templates: entriesBody(page.Cards), More: page.More}, nil
 }
 
 // handleInspectTemplate answers a template as an AI inspects it.
@@ -293,7 +295,7 @@ func (h *Handler) UseTemplate(ctx context.Context, by Caller, rawGameUUID string
 }
 
 func templateNotFound() *Refusal {
-	return refuseCoded(http.StatusNotFound, codeTemplateNotFound, "no published game allowed as a template has that uuid")
+	return refuseCoded(http.StatusNotFound, codeTemplateNotFound, "no game offered in Discovery and allowed as a template has that uuid")
 }
 
 // writeTemplateAnswer writes a template read, or its refusal.

@@ -20,10 +20,6 @@ func migration20260822000000Games() *gormigrate.Migration {
 					-- The EXECUTABLE version new Sessions use; empty means the
 					-- game is unavailable. Its history is game_version_choices.
 					chosen_version_uuid UUID NULL,
-					-- Whether its owner lets others start games from it once
-					-- published, and whether Playhoot features it to AIs.
-					template_allowed BOOLEAN NOT NULL DEFAULT FALSE,
-					template_featured BOOLEAN NOT NULL DEFAULT FALSE,
 					-- The one category of the working card, empty until chosen,
 					-- and the academic mark an approved publication writes.
 					category_id BIGINT NULL,

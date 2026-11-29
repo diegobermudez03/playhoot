@@ -7,9 +7,33 @@ import (
 	"time"
 
 	"github.com/diegobermudez03/playhoot/api/internal/httpx"
+	composergameauthoring "github.com/diegobermudez03/playhoot/composer/gameauthoring"
 	"github.com/diegobermudez03/playhoot/game"
 	"github.com/diegobermudez03/playhoot/logging"
 )
+
+// myGamesReader is the composed read of the caller's games next to what
+// their plan allows.
+type myGamesReader interface {
+	ReadMyGames(ctx context.Context, userUUID string, filter game.MyGamesFilter) (composergameauthoring.MyGames, error)
+}
+
+// MyGamesResponse is the caller's games with the capacity line the screen
+// shows. The capacities are left out when Plan could not answer: a number
+// nobody can stand behind is worse than none.
+type MyGamesResponse struct {
+	Games      []GameSummaryResponse `json:"games"`
+	Capacities *CapacitiesResponse   `json:"capacities,omitempty"`
+}
+
+// CapacitiesResponse is what the caller's plan allows and how much of it
+// they are using.
+type CapacitiesResponse struct {
+	GamesHeld        int `json:"games_held"`
+	SavedGames       int `json:"saved_games"`
+	CreationsAllowed int `json:"creations_allowed"`
+	WindowDays       int `json:"window_days"`
+}
 
 // GameSummaryResponse is one of the caller's games in a list.
 type GameSummaryResponse struct {
@@ -40,12 +64,30 @@ func (h *Handler) handleListGames(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteCodedError(w, http.StatusBadRequest, codeInvalidRequest, bad)
 		return
 	}
-	games, refusal := h.ListGames(r.Context(), userUUID, filter)
+	answer, refusal := h.MyGames(r.Context(), userUUID, filter)
 	if refusal != nil {
 		writeRefusal(w, refusal)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, games)
+	httpx.WriteJSON(w, http.StatusOK, answer)
+}
+
+// MyGames answers userUUID's games with the holding capacity of their plan,
+// so the screen can say "X of Y games" without a second request.
+func (h *Handler) MyGames(ctx context.Context, userUUID string, filter game.MyGamesFilter) (*MyGamesResponse, *Refusal) {
+	read, err := h.cards.MyGames.ReadMyGames(ctx, userUUID, filter)
+	if err != nil {
+		logging.LogError(ctx, err)
+		return nil, refuse(http.StatusInternalServerError, "listing games failed")
+	}
+	answer := &MyGamesResponse{Games: summariesBody(read.Games)}
+	if read.CapacitiesKnown {
+		answer.Capacities = &CapacitiesResponse{
+			GamesHeld: len(read.Games), SavedGames: read.SavedGames,
+			CreationsAllowed: read.CreationsAllowed, WindowDays: read.WindowDays,
+		}
+	}
+	return answer, nil
 }
 
 // myGamesFilter reads the owner's own filters, or names what is malformed.
@@ -72,13 +114,19 @@ func myGamesFilter(r *http.Request) (game.MyGamesFilter, string) {
 }
 
 // ListGames answers userUUID's games that match filter, the most recently
-// changed first.
+// changed first. It is the plain list an AI reads, without the capacity
+// line the person's own screen shows.
 func (h *Handler) ListGames(ctx context.Context, userUUID string, filter game.MyGamesFilter) ([]GameSummaryResponse, *Refusal) {
 	listed, err := h.cards.Card.ListGames(ctx, userUUID, filter)
 	if err != nil {
 		logging.LogError(ctx, err)
 		return nil, refuse(http.StatusInternalServerError, "listing games failed")
 	}
+	return summariesBody(listed), nil
+}
+
+// summariesBody turns the listed games into their answered shape.
+func summariesBody(listed []game.GameSummary) []GameSummaryResponse {
 	games := make([]GameSummaryResponse, len(listed))
 	for i, summary := range listed {
 		games[i] = GameSummaryResponse{
@@ -90,5 +138,5 @@ func (h *Handler) ListGames(ctx context.Context, userUUID string, filter game.My
 			games[i].Tags = []string{}
 		}
 	}
-	return games, nil
+	return games
 }

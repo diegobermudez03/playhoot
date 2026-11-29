@@ -644,9 +644,9 @@ func TestH1Walkthrough(t *testing.T) {
 				require.NoError(t, db.Raw(`SELECT event_type, idempotency_key, properties::text AS properties FROM analytics_events WHERE source_domain = ? ORDER BY id`, source).Scan(&rows).Error)
 				return rows
 			}
-			created, err := s.games.CreateGame(ctx, ana, "Walkthrough game", "create-1", nil)
+			created, err := s.games.CreateGame(ctx, game.CreateGameRequest{OwnerUUID: ana, Name: "Walkthrough game", IdempotencyKey: "create-1"})
 			require.NoError(t, err)
-			replayed, err := s.games.CreateGame(ctx, ana, "Walkthrough game", "create-1", nil)
+			replayed, err := s.games.CreateGame(ctx, game.CreateGameRequest{OwnerUUID: ana, Name: "Walkthrough game", IdempotencyKey: "create-1"})
 			require.NoError(t, err)
 			require.Equal(t, created.GameUUID, replayed.GameUUID)
 			s.drain(t)

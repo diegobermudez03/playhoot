@@ -12,7 +12,6 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/diegobermudez03/playhoot/api/games"
-	"github.com/diegobermudez03/playhoot/discovery"
 	"github.com/diegobermudez03/playhoot/game"
 	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
@@ -39,7 +38,7 @@ type createGameInput struct {
 type searchTemplatesInput struct {
 	Query    string `json:"query,omitempty" jsonschema:"words to match in names, descriptions and categories"`
 	Category string `json:"category,omitempty" jsonschema:"one category, as browse_templates lists them"`
-	Players  int    `json:"players,omitempty" jsonschema:"a number of players the template must accept"`
+	Language string `json:"language,omitempty" jsonschema:"a language the template is written in"`
 	Page     int    `json:"page,omitempty" jsonschema:"the page, from 1"`
 }
 
@@ -189,12 +188,12 @@ func (h *Handler) addTools(server *sdk.Server) {
 			}
 			return answer(h.games.BrowseTemplates(ctx))
 		})
-	sdk.AddTool(server, &sdk.Tool{Name: "search_templates", Description: "Searches templates by words, a category and a number of players: a page of compact entries (no code)."},
+	sdk.AddTool(server, &sdk.Tool{Name: "search_templates", Description: "Searches templates by words, a category and a language: a page of compact entries (no code)."},
 		func(ctx context.Context, req *sdk.CallToolRequest, in searchTemplatesInput) (*sdk.CallToolResult, any, error) {
 			if _, err := userOf(req); err != nil {
 				return nil, nil, err
 			}
-			return answer(h.games.SearchTemplates(ctx, discovery.TemplateQuery{Text: in.Query, Category: in.Category, Players: in.Players, Page: in.Page}))
+			return answer(h.games.SearchTemplates(ctx, game.DiscoveryQuery{Text: in.Query, CategorySlug: in.Category, Language: in.Language, Page: in.Page}))
 		})
 	sdk.AddTool(server, &sdk.Tool{Name: "inspect_template", Description: "Inspects one template before choosing it: its card, the revision it was published at, its brief.json, the players, commands and inputs its build declares, what it lets change as data (config: each value's type, limits and description, and config.json's values), and its files with sizes. Never its code: read only the files you need with read_template_files."},
 		func(ctx context.Context, req *sdk.CallToolRequest, in templateInput) (*sdk.CallToolResult, any, error) {

@@ -19,7 +19,6 @@ import (
 	"github.com/diegobermudez03/playhoot/api/games"
 	apiauth "github.com/diegobermudez03/playhoot/api/internal/auth"
 	"github.com/diegobermudez03/playhoot/api/internal/routing"
-	"github.com/diegobermudez03/playhoot/discovery"
 	"github.com/diegobermudez03/playhoot/game"
 	"github.com/diegobermudez03/playhoot/identity"
 	"github.com/diegobermudez03/playhoot/logging"
@@ -41,7 +40,7 @@ type gameOperations interface {
 	ReadDiff(ctx context.Context, userUUID string, gameUUID string, from int64, to *int64, onlyPath string) (*games.DiffResponse, *games.Refusal)
 	ReadSDKPage(ctx context.Context, page string) (*games.SDKPageResponse, *games.Refusal)
 	BrowseTemplates(ctx context.Context) (*games.BrowseTemplatesResponse, *games.Refusal)
-	SearchTemplates(ctx context.Context, query discovery.TemplateQuery) (*games.SearchTemplatesResponse, *games.Refusal)
+	SearchTemplates(ctx context.Context, query game.DiscoveryQuery) (*games.SearchTemplatesResponse, *games.Refusal)
 	InspectTemplate(ctx context.Context, templateGameUUID string) (*games.TemplateResponse, *games.Refusal)
 	ReadTemplateFiles(ctx context.Context, templateGameUUID string, paths []string) (*games.FilesResponse, *games.Refusal)
 	UseTemplate(ctx context.Context, by games.Caller, gameUUID string, req games.UseTemplateRequest) (games.ChangeResponse, *games.Refusal)

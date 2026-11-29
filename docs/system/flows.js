@@ -72,7 +72,7 @@ PH.flow({
   summary: 'Creates the logical game (optionally copied from a template version, with provenance) and its first draft version, idempotently, behind the market-and-age gate and the plan\'s holding and creation capacities.',
   steps: [
     { n: 1, domain: 'compliance', operation: 'compliance.check-market-access', when: 'always: function create-games, place from the declared residence or the approximate country', onFailure: 'declaration_required sends the person to the declaration screen and back (D-038); a blocked market refuses with a service-restriction notice.' },
-    { n: 2, domain: 'plan', operation: 'plan.get-user-limits', when: 'always (H4, planned, T-404): the saved-games and creations capacities travel to game, which applies the stricter of received and own count (D-049)', onFailure: 'Stop: without capacities nothing is created (free defaults answer for unknown users, so this only fails if plan is down).' },
+    { n: 2, domain: 'plan', operation: 'plan.get-user-limits', when: 'always: the saved-games and creations capacities travel to game, which applies the stricter of received and own count (D-049)', onFailure: 'Stop: without capacities nothing is created (free defaults answer for unknown users, so this only fails if plan is down).' },
     { n: 3, domain: 'game', operation: 'game.find-template', when: 'a template game uuid was given (H4: the copy starts from the offered approved version and requires a live template grant, P05§3)', onFailure: 'Stop with template_unavailable: a copy from nothing is not a copy (H4 changes this from the old silent continue).' },
     { n: 4, domain: 'game', operation: 'game.game-lifecycle', when: 'always; with a template the same transaction writes the provenance row (D-047)', onFailure: 'Propagate the conflict (same key, different name or template) or the capacity refusal (game_limit_reached, creation_limit_reached).' },
     { n: 5, domain: 'play.versions', operation: 'play.versions.create-draft-version', when: 'the game was created; a template copy seeds the draft from the source version, authorized content only — never chats, students, grades or private context (P05§3)', onFailure: 'Retry with the same key completes the missing step.' }
@@ -174,7 +174,7 @@ PH.flow({
   sources: ['P04§6', 'P13§5-6', 'P31§4']
 });
 PH.flow({
-  id: 'enable-template', status: 'planned', coordinator: 'orchestrator', effect: 'write',
+  id: 'enable-template', status: 'implemented', coordinator: 'orchestrator', effect: 'write',
   name: 'Enable or disable game as template',
   summary: 'Publishing and allowing reuse are separate decisions (P05§1): enabling takes the explicit acceptance of the standard permission at its exact version and the asset-rights confirmation; disabling stops new copies without touching existing derivations.',
   steps: [
@@ -216,7 +216,7 @@ PH.flow({
   sources: ['P14§2', 'P05§3']
 });
 PH.flow({
-  id: 'my-games', status: 'planned', coordinator: 'composer', effect: 'read',
+  id: 'my-games', status: 'implemented', coordinator: 'composer', effect: 'read',
   name: 'My games',
   summary: 'The account\'s own games with name search and category, tag and date filters (B: my games), each with its public state, next to the plan\'s holding capacity so the screen can say "X of Y games".',
   steps: [
