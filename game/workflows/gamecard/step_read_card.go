@@ -24,6 +24,7 @@ type readCardRepo interface {
 	FindActiveImages(ctx context.Context, tx *gorm.DB, gameID uint) ([]internalrepo.Image, error)
 	FindLifecycleFacts(ctx context.Context, tx *gorm.DB, gameID uint, editingStatus string) (internalrepo.LifecycleFacts, error)
 	FindLiveRelease(ctx context.Context, tx *gorm.DB, gameID uint) (*internalrepo.LiveRelease, error)
+	WorkingTags(ctx context.Context, tx *gorm.DB, gameIDs []uint) (map[uint][]string, error)
 }
 
 // ReadCard returns ownerUUID's Game gameUUID's card, with signed links to
@@ -59,12 +60,19 @@ func (m *Manager) ReadCard(ctx context.Context, ownerUUID string, gameUUID strin
 	if err != nil {
 		return game.CardRead{}, err
 	}
+	tags, err := m.readCardRepo.WorkingTags(ctx, db, []uint{found.ID})
+	if err != nil {
+		return game.CardRead{}, err
+	}
 	read := game.Card{
 		GameUUID: found.UUID, Name: found.Name, Description: found.Description,
 		Academic:    found.Academic,
 		Published:   found.PublishedAt != nil,
 		PublishedAt: found.PublishedAt, Editing: facts.Editing, Publishing: facts.Publishing,
-		Photos: []game.CardImage{},
+		Photos: []game.CardImage{}, TagSlugs: tags[found.ID],
+	}
+	if read.TagSlugs == nil {
+		read.TagSlugs = []string{}
 	}
 	if found.CategorySlug != nil {
 		read.CategorySlug = *found.CategorySlug

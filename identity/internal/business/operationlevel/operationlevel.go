@@ -24,6 +24,8 @@ var required = map[identity.Operation]identity.Level{
 	identity.OperationReviewPublications:         identity.LevelAdmin,
 	identity.OperationManageGameBlocks:           identity.LevelAdmin,
 	identity.OperationManageTaxonomy:             identity.LevelAdmin,
+	identity.OperationBrowseDiscovery:            identity.LevelAnonymous,
+	identity.OperationReadPlaceRequirements:      identity.LevelAnonymous,
 	identity.OperationConnectAI:                  identity.LevelAccount,
 	identity.OperationManageQueues:               identity.LevelAdmin,
 	identity.OperationUseSecondFactor:            identity.LevelAccount,

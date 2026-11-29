@@ -188,13 +188,14 @@ PH.flow({
   sources: ['P05§1', 'P05§4-5', 'P02§1']
 });
 PH.flow({
-  id: 'browse-discovery', status: 'planned', coordinator: 'composer', effect: 'read',
+  id: 'browse-discovery', status: 'implemented', coordinator: 'composer', effect: 'read',
   name: 'Browse Discovery',
   summary: 'The public entry (P14§1-2): popular games, categories with samples, the viewer\'s recently played, text search and the category, tag, language and template filters — approved and offered content only, real statistics or none. Server-rendered for crawlers (D-019).',
   steps: [
     { n: 1, domain: 'game', operation: 'game.search-discovery', when: 'always: the sections or the search results, from the approved snapshots', onFailure: 'Propagate; an empty catalog answers honestly empty (D-029).' },
     { n: 2, domain: 'game', operation: 'game.read-taxonomy', when: 'the default view: category names for the section headers and the tag helper', onFailure: 'Answer without the taxonomy and say so.' },
-    { n: 3, domain: 'play.session', operation: 'play.session.list-recent-games', when: 'the caller is signed (guest counts): the recently-played section (B: search)', onFailure: 'Answer without that section; it is personal, never invented.' }
+    { n: 3, domain: 'play.session', operation: 'play.session.list-recent-games', when: 'the caller is signed (guest counts): the recently-played section (B: search)', onFailure: 'Answer without that section, and say which section is missing; it is personal, never invented.' },
+    { n: 4, domain: 'game', operation: 'game.read-public-card', when: 'the recently-played section has games: each one is read as a public card, so a game withdrawn, blocked or deleted since it was played simply drops out', onFailure: 'Answer without that section.' }
   ],
   persistence: 'none',
   idempotency: 'Read only.',
@@ -202,12 +203,12 @@ PH.flow({
   sources: ['B: search', 'P14§1-2']
 });
 PH.flow({
-  id: 'view-game-card', status: 'planned', coordinator: 'composer', effect: 'read',
+  id: 'view-game-card', status: 'implemented', coordinator: 'composer', effect: 'read',
   name: 'View public game card',
   summary: 'The approved public card (P14§2): cover and screenshots of the offered version, languages, players, devices, academic mark, grade support, template permission with credits, and real statistics or none. Server-rendered with its metadata (D-019).',
   steps: [
     { n: 1, domain: 'game', operation: 'game.read-public-card', when: 'always: only the offered approved combination answers', onFailure: 'A withdrawn, blocked, deleted or never-approved game answers not available; the page explains and offers Discovery.' },
-    { n: 2, domain: 'play.session', operation: 'play.session.frontend-access', when: 'the card shows the snapshot images: short-lived signed URLs for the stored objects', onFailure: 'The card renders without images rather than failing.' }
+    { n: 2, domain: 'game', operation: 'game.read-public-card', when: 'the same first step answers it: game owns the card images, so it signs the 15-minute links to the snapshot cover and screenshots itself', onFailure: 'The card renders without images rather than failing.' }
   ],
   persistence: 'none',
   idempotency: 'Read only.',
@@ -242,7 +243,7 @@ PH.flow({
   sources: ['P04§5', 'P15§2']
 });
 PH.flow({
-  id: 'ingest-game-usage', status: 'planned', coordinator: 'orchestrator', effect: 'write',
+  id: 'ingest-game-usage', status: 'implemented', coordinator: 'orchestrator', effect: 'write',
   name: 'Ingest game usage',
   summary: 'Delivers session-started events from play\'s queue into game\'s daily counters, the way spend and analytics events already travel (D-010, D-048). Domains never call each other.',
   steps: [

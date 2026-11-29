@@ -19,21 +19,21 @@ func TestHandleReadCard(t *testing.T) {
 	tests := map[string]func(t *testing.T, deps dependencies) test{
 		"the_owner_reads_the_card": func(t *testing.T, deps dependencies) test {
 			deps.card.EXPECT().ReadCard(gomock.Any(), callerUUID, gameUUID).Return(game.CardRead{Outcome: game.CardDone, Card: game.Card{
-				GameUUID: gameUUID, Name: "Memoria", Editing: true,
+				GameUUID: gameUUID, Name: "Memoria", Editing: true, TagSlugs: []string{"kids", "quick"},
 				Logo:   &game.CardImage{UUID: "l-1", MIMEType: "image/png", Size: 3, URL: "https://signed/logo", URLExpiresAt: expires},
 				Photos: []game.CardImage{},
 			}}, nil)
 			return test{method: http.MethodGet, target: "/", gameUUID: gameUUID, noStore: true, expectedCode: http.StatusOK, expectedBody: `{
-				"game_uuid":"` + gameUUID + `","name":"Memoria","description":"","academic":false,"published":false,"editing":true,"publishing":false,
+				"game_uuid":"` + gameUUID + `","name":"Memoria","description":"","tags":["kids","quick"],"academic":false,"published":false,"editing":true,"publishing":false,
 				"logo":{"uuid":"l-1","mime_type":"image/png","size":3,"url":"https://signed/logo","url_expires_at":"2026-11-03T10:00:00Z"},"photos":[],"live":null}`}
 		},
 		"a_published_game_tells_its_live_release": func(t *testing.T, deps dependencies) test {
 			deps.card.EXPECT().ReadCard(gomock.Any(), callerUUID, gameUUID).Return(game.CardRead{Outcome: game.CardDone, Card: game.Card{
-				GameUUID: gameUUID, Name: "Memoria", Published: true, PublishedAt: &expires, Photos: []game.CardImage{},
+				GameUUID: gameUUID, Name: "Memoria", Published: true, PublishedAt: &expires, Photos: []game.CardImage{}, TagSlugs: []string{},
 				Live: &game.LiveRelease{Sequence: 2, Revision: 7, VersionUUID: "v-7", PublishedAt: expires, Languages: []string{"es", "en"}},
 			}}, nil)
 			return test{method: http.MethodGet, target: "/", gameUUID: gameUUID, noStore: true, expectedCode: http.StatusOK, expectedBody: `{
-				"game_uuid":"` + gameUUID + `","name":"Memoria","description":"","academic":false,"published":true,"published_at":"2026-11-03T10:00:00Z","editing":false,"publishing":false,
+				"game_uuid":"` + gameUUID + `","name":"Memoria","description":"","tags":[],"academic":false,"published":true,"published_at":"2026-11-03T10:00:00Z","editing":false,"publishing":false,
 				"logo":null,"photos":[],"live":{"release_sequence":2,"revision":7,"version_uuid":"v-7","published_at":"2026-11-03T10:00:00Z","languages":["es","en"]}}`}
 		},
 		"someone_else": func(t *testing.T, deps dependencies) test {
@@ -50,6 +50,11 @@ func TestHandleUpdateCardAndImages(t *testing.T) {
 		"texts_change": func(t *testing.T, deps dependencies) test {
 			deps.card.EXPECT().UpdateCard(gomock.Any(), callerUUID, gameUUID, game.CardChange{Name: &name}).Return(game.CardEdit{Outcome: game.CardDone}, nil)
 			return test{method: http.MethodPatch, target: "/", gameUUID: gameUUID, body: `{"name":"Memoria"}`, expectedCode: http.StatusOK, expectedBody: `{"outcome":"done"}`}
+		},
+		"the_working_tags_are_replaced": func(t *testing.T, deps dependencies) test {
+			tags := []string{"kids", "quick"}
+			deps.card.EXPECT().UpdateCard(gomock.Any(), callerUUID, gameUUID, game.CardChange{TagSlugs: &tags}).Return(game.CardEdit{Outcome: game.CardDone}, nil)
+			return test{method: http.MethodPatch, target: "/", gameUUID: gameUUID, body: `{"tags":["kids","quick"]}`, expectedCode: http.StatusOK, expectedBody: `{"outcome":"done"}`}
 		},
 		"a_text_too_long": func(t *testing.T, deps dependencies) test {
 			deps.card.EXPECT().UpdateCard(gomock.Any(), callerUUID, gameUUID, game.CardChange{Name: &name}).Return(game.CardEdit{Outcome: game.CardInvalid, Message: "too long"}, nil)

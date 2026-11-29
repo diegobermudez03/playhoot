@@ -1,18 +1,19 @@
 package mcp
 
 import (
-	"github.com/diegobermudez03/playhoot/play/versions"
 	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/diegobermudez03/playhoot/api/games"
 	"github.com/diegobermudez03/playhoot/discovery"
+	"github.com/diegobermudez03/playhoot/game"
 	sessionpkg "github.com/diegobermudez03/playhoot/play/session"
 )
 
@@ -171,7 +172,7 @@ func (h *Handler) addTools(server *sdk.Server) {
 			if err != nil {
 				return nil, nil, err
 			}
-			return answer(h.games.ListGames(ctx, user))
+			return answer(h.games.ListGames(ctx, user, game.MyGamesFilter{}))
 		})
 	sdk.AddTool(server, &sdk.Tool{Name: "create_game", Description: "Creates a new, unpublished game for the user: revision 1 is a copy of a template (template_game_uuid) or the starter project, and it builds automatically. Answers its game_uuid."},
 		func(ctx context.Context, req *sdk.CallToolRequest, in createGameInput) (*sdk.CallToolResult, any, error) {

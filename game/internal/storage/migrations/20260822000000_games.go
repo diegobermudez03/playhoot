@@ -38,6 +38,9 @@ func migration20260822000000Games() *gormigrate.Migration {
 					-- owner is shown. History in game_blocks.
 					blocked_at TIMESTAMPTZ NULL,
 					blocked_reason_code TEXT NULL,
+					-- Sessions started in the last days, recomputed hourly from
+					-- game_usage_days. Derived, so it carries no history.
+					popularity_score INT NOT NULL DEFAULT 0,
 					created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
 					updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
 					deleted_at TIMESTAMPTZ NULL
@@ -52,11 +55,31 @@ func migration20260822000000Games() *gormigrate.Migration {
 			}
 			// The games Discovery may show: offered, not withdrawn, not
 			// blocked, not deleted.
-			return tx.Exec(`
+			if err := tx.Exec(`
 				CREATE INDEX games_offered_idx ON games (id)
 				WHERE offered_publication_id IS NOT NULL AND discovery_withdrawn_at IS NULL
 					AND blocked_at IS NULL AND deleted_at IS NULL
-			`).Error
+			`).Error; err != nil {
+				return err
+			}
+			// The ordering Discovery pages by, over that same partial scan.
+			if err := tx.Exec(`
+				CREATE INDEX games_discovery_order_idx ON games (popularity_score DESC, id DESC)
+				WHERE offered_publication_id IS NOT NULL AND discovery_withdrawn_at IS NULL
+					AND blocked_at IS NULL AND deleted_at IS NULL
+			`).Error; err != nil {
+				return err
+			}
+			// Reading the games of one category, and the hourly recomputation
+			// of the score, which touches only games with one.
+			if err := tx.Exec(`
+				CREATE INDEX games_discovery_category_idx ON games (category_id, popularity_score DESC, id DESC)
+				WHERE offered_publication_id IS NOT NULL AND discovery_withdrawn_at IS NULL
+					AND blocked_at IS NULL AND deleted_at IS NULL
+			`).Error; err != nil {
+				return err
+			}
+			return tx.Exec(`CREATE INDEX games_scored_idx ON games (id) WHERE popularity_score > 0`).Error
 		},
 		Rollback: func(tx *gorm.DB) error {
 			return tx.Exec(`DROP TABLE games`).Error

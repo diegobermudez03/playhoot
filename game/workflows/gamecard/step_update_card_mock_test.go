@@ -73,6 +73,35 @@ func (mr *MockupdateCardRepoMockRecorder) FindLiveCategory(ctx, tx, slug any) *g
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindLiveCategory", reflect.TypeOf((*MockupdateCardRepo)(nil).FindLiveCategory), ctx, tx, slug)
 }
 
+// FindLiveTags mocks base method.
+func (m *MockupdateCardRepo) FindLiveTags(ctx context.Context, tx *gorm.DB, slugs []string) ([]repo.Tag, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "FindLiveTags", ctx, tx, slugs)
+	ret0, _ := ret[0].([]repo.Tag)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// FindLiveTags indicates an expected call of FindLiveTags.
+func (mr *MockupdateCardRepoMockRecorder) FindLiveTags(ctx, tx, slugs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindLiveTags", reflect.TypeOf((*MockupdateCardRepo)(nil).FindLiveTags), ctx, tx, slugs)
+}
+
+// ReplaceWorkingTags mocks base method.
+func (m *MockupdateCardRepo) ReplaceWorkingTags(ctx context.Context, tx *gorm.DB, gameID uint, tagIDs []uint, at time.Time) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ReplaceWorkingTags", ctx, tx, gameID, tagIDs, at)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// ReplaceWorkingTags indicates an expected call of ReplaceWorkingTags.
+func (mr *MockupdateCardRepoMockRecorder) ReplaceWorkingTags(ctx, tx, gameID, tagIDs, at any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReplaceWorkingTags", reflect.TypeOf((*MockupdateCardRepo)(nil).ReplaceWorkingTags), ctx, tx, gameID, tagIDs, at)
+}
+
 // UpdateCard mocks base method.
 func (m *MockupdateCardRepo) UpdateCard(ctx context.Context, tx *gorm.DB, game repo.CardGame, name, description string, categoryID *uint, academic bool, at time.Time) error {
 	m.ctrl.T.Helper()
@@ -85,4 +114,19 @@ func (m *MockupdateCardRepo) UpdateCard(ctx context.Context, tx *gorm.DB, game r
 func (mr *MockupdateCardRepoMockRecorder) UpdateCard(ctx, tx, game, name, description, categoryID, academic, at any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateCard", reflect.TypeOf((*MockupdateCardRepo)(nil).UpdateCard), ctx, tx, game, name, description, categoryID, academic, at)
+}
+
+// WorkingTags mocks base method.
+func (m *MockupdateCardRepo) WorkingTags(ctx context.Context, tx *gorm.DB, gameIDs []uint) (map[uint][]string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "WorkingTags", ctx, tx, gameIDs)
+	ret0, _ := ret[0].(map[uint][]string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// WorkingTags indicates an expected call of WorkingTags.
+func (mr *MockupdateCardRepoMockRecorder) WorkingTags(ctx, tx, gameIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "WorkingTags", reflect.TypeOf((*MockupdateCardRepo)(nil).WorkingTags), ctx, tx, gameIDs)
 }

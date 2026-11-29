@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -22,8 +24,14 @@ import (
 type updateCardRepo interface {
 	FindGame(ctx context.Context, tx *gorm.DB, gameUUID string, lock bool) (*internalrepo.CardGame, error)
 	FindLiveCategory(ctx context.Context, tx *gorm.DB, slug string) (*internalrepo.Category, error)
+	FindLiveTags(ctx context.Context, tx *gorm.DB, slugs []string) ([]internalrepo.Tag, error)
+	WorkingTags(ctx context.Context, tx *gorm.DB, gameIDs []uint) (map[uint][]string, error)
+	ReplaceWorkingTags(ctx context.Context, tx *gorm.DB, gameID uint, tagIDs []uint, at time.Time) error
 	UpdateCard(ctx context.Context, tx *gorm.DB, game internalrepo.CardGame, name string, description string, categoryID *uint, academic bool, at time.Time) error
 }
+
+// maxWorkingTags is how many descriptive tags one card may carry.
+const maxWorkingTags = 10
 
 // UpdateCard changes ownerUUID's Game gameUUID's card, recording what
 // changed in the Game's history. It always changes the working card only:
@@ -69,13 +77,23 @@ func (m *Manager) UpdateCard(ctx context.Context, ownerUUID string, gameUUID str
 		if change.Academic != nil {
 			academic = *change.Academic
 		}
-		if name == found.Name && description == found.Description &&
+		tagIDs, tagSlugs, changedTags, err := m.workingTags(ctx, tx, *found, change.TagSlugs)
+		if err != nil {
+			return invalidText(err)
+		}
+		if !changedTags && name == found.Name && description == found.Description &&
 			sameCategory(found.CategoryID, categoryID) && academic == found.Academic {
 			return game.CardEdit{Outcome: game.CardUnchanged}, nil
 		}
 		at := m.now().UTC().Truncate(time.Microsecond)
 		if err := m.updateCardRepo.UpdateCard(ctx, tx, *found, name, description, categoryID, academic, at); err != nil {
 			return game.CardEdit{}, err
+		}
+		if changedTags {
+			if err := m.updateCardRepo.ReplaceWorkingTags(ctx, tx, found.ID, tagIDs, at); err != nil {
+				return game.CardEdit{}, err
+			}
+			logging.LogFields(ctx, logging.Field("card_tags", len(tagSlugs)))
 		}
 		return game.CardEdit{Outcome: game.CardDone}, nil
 	})
@@ -102,6 +120,60 @@ func (m *Manager) categoryID(ctx context.Context, tx *gorm.DB, slug string) (*ui
 		return nil, fmt.Errorf("%w: unknown category", card.ErrInvalidText)
 	}
 	return &found.ID, nil
+}
+
+// workingTags resolves the tags asked for and reports whether they differ
+// from the ones the card already carries. A retired or unknown tag is
+// refused rather than silently dropped: the owner chose it on purpose.
+func (m *Manager) workingTags(ctx context.Context, tx *gorm.DB, found internalrepo.CardGame, asked *[]string) ([]uint, []string, bool, error) {
+	if asked == nil {
+		return nil, nil, false, nil
+	}
+	wanted := make([]string, 0, len(*asked))
+	seen := map[string]bool{}
+	for _, slug := range *asked {
+		slug = strings.ToLower(strings.TrimSpace(slug))
+		if slug == "" || seen[slug] {
+			continue
+		}
+		seen[slug] = true
+		wanted = append(wanted, slug)
+	}
+	if len(wanted) > maxWorkingTags {
+		return nil, nil, false, fmt.Errorf("%w: a card carries at most %d tags", card.ErrInvalidText, maxWorkingTags)
+	}
+	live, err := m.updateCardRepo.FindLiveTags(ctx, tx, wanted)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	if len(live) != len(wanted) {
+		return nil, nil, false, fmt.Errorf("%w: unknown tag", card.ErrInvalidText)
+	}
+	ids := make([]uint, 0, len(live))
+	slugs := make([]string, 0, len(live))
+	for _, tag := range live {
+		ids = append(ids, tag.ID)
+		slugs = append(slugs, tag.Slug)
+	}
+	current, err := m.updateCardRepo.WorkingTags(ctx, tx, []uint{found.ID})
+	if err != nil {
+		return nil, nil, false, err
+	}
+	return ids, slugs, !sameTags(current[found.ID], slugs), nil
+}
+
+func sameTags(current []string, asked []string) bool {
+	if len(current) != len(asked) {
+		return false
+	}
+	sorted := append([]string{}, asked...)
+	sort.Strings(sorted)
+	for i, slug := range current {
+		if sorted[i] != slug {
+			return false
+		}
+	}
+	return true
 }
 
 func sameCategory(current *uint, asked *uint) bool {

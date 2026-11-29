@@ -42,17 +42,62 @@ func (m *MocklistGamesRepo) EXPECT() *MocklistGamesRepoMockRecorder {
 	return m.recorder
 }
 
-// ListOwnedGames mocks base method.
-func (m *MocklistGamesRepo) ListOwnedGames(ctx context.Context, tx *gorm.DB, ownerUUID, editingStatus string) ([]repo.OwnedGame, error) {
+// FindLiveCategory mocks base method.
+func (m *MocklistGamesRepo) FindLiveCategory(ctx context.Context, tx *gorm.DB, slug string) (*repo.Category, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ListOwnedGames", ctx, tx, ownerUUID, editingStatus)
+	ret := m.ctrl.Call(m, "FindLiveCategory", ctx, tx, slug)
+	ret0, _ := ret[0].(*repo.Category)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// FindLiveCategory indicates an expected call of FindLiveCategory.
+func (mr *MocklistGamesRepoMockRecorder) FindLiveCategory(ctx, tx, slug any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindLiveCategory", reflect.TypeOf((*MocklistGamesRepo)(nil).FindLiveCategory), ctx, tx, slug)
+}
+
+// FindLiveTags mocks base method.
+func (m *MocklistGamesRepo) FindLiveTags(ctx context.Context, tx *gorm.DB, slugs []string) ([]repo.Tag, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "FindLiveTags", ctx, tx, slugs)
+	ret0, _ := ret[0].([]repo.Tag)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// FindLiveTags indicates an expected call of FindLiveTags.
+func (mr *MocklistGamesRepoMockRecorder) FindLiveTags(ctx, tx, slugs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindLiveTags", reflect.TypeOf((*MocklistGamesRepo)(nil).FindLiveTags), ctx, tx, slugs)
+}
+
+// ListOwnedGames mocks base method.
+func (m *MocklistGamesRepo) ListOwnedGames(ctx context.Context, tx *gorm.DB, ownerUUID, editingStatus string, filter repo.OwnedGamesFilter) ([]repo.OwnedGame, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListOwnedGames", ctx, tx, ownerUUID, editingStatus, filter)
 	ret0, _ := ret[0].([]repo.OwnedGame)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // ListOwnedGames indicates an expected call of ListOwnedGames.
-func (mr *MocklistGamesRepoMockRecorder) ListOwnedGames(ctx, tx, ownerUUID, editingStatus any) *gomock.Call {
+func (mr *MocklistGamesRepoMockRecorder) ListOwnedGames(ctx, tx, ownerUUID, editingStatus, filter any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListOwnedGames", reflect.TypeOf((*MocklistGamesRepo)(nil).ListOwnedGames), ctx, tx, ownerUUID, editingStatus)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListOwnedGames", reflect.TypeOf((*MocklistGamesRepo)(nil).ListOwnedGames), ctx, tx, ownerUUID, editingStatus, filter)
+}
+
+// WorkingTags mocks base method.
+func (m *MocklistGamesRepo) WorkingTags(ctx context.Context, tx *gorm.DB, gameIDs []uint) (map[uint][]string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "WorkingTags", ctx, tx, gameIDs)
+	ret0, _ := ret[0].(map[uint][]string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// WorkingTags indicates an expected call of WorkingTags.
+func (mr *MocklistGamesRepoMockRecorder) WorkingTags(ctx, tx, gameIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "WorkingTags", reflect.TypeOf((*MocklistGamesRepo)(nil).WorkingTags), ctx, tx, gameIDs)
 }

@@ -35,3 +35,11 @@ func SessionStartedEvent(creatorUUID string, sessionUUID string, realParticipant
 		IdempotencyKey: "session-started:" + sessionUUID, OccurredAt: at,
 	}
 }
+
+// GameUsageEvent is one started Session as Game Management counts it: a
+// start of GameUUID, idempotent by the Session it belongs to.
+type GameUsageEvent struct {
+	GameUUID    string    `json:"game_uuid"`
+	SessionUUID string    `json:"session_uuid"`
+	StartedAt   time.Time `json:"started_at"`
+}

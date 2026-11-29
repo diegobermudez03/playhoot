@@ -13,6 +13,7 @@ import (
 	apibudget "github.com/diegobermudez03/playhoot/api/budget"
 	apiclienttelemetry "github.com/diegobermudez03/playhoot/api/clienttelemetry"
 	apicompliance "github.com/diegobermudez03/playhoot/api/compliance"
+	apidiscovery "github.com/diegobermudez03/playhoot/api/discovery"
 	apigames "github.com/diegobermudez03/playhoot/api/games"
 	"github.com/diegobermudez03/playhoot/api/geolocation"
 	apiidentity "github.com/diegobermudez03/playhoot/api/identity"
@@ -75,7 +76,7 @@ func ParseAllowedOrigins(raw string) ([]string, error) {
 }
 
 // NewServer constructs a Server exposing every route group's endpoints.
-func NewServer(authorizer authorizer, guests guestCreator, operations operationLister, refreshes credentialRefresher, sessionEnder sessionEnder, displayNames displayNameSetter, logins Logins, emailLogins EmailLogins, methods Methods, me Me, sessionCreator sessionCreator, owners ownerLocator, admins adminAttacher, players playerAttacher, joinCodes joinCodeResolver, market *marketgate.Gate, games Games, ai AI, queues Queues, secondFactor secondFactor, compliance Compliance, moderation Moderation, plan Plan, budget Budget, notifications apinotifications.Dependencies, config Config) *Server {
+func NewServer(authorizer authorizer, guests guestCreator, operations operationLister, refreshes credentialRefresher, sessionEnder sessionEnder, displayNames displayNameSetter, logins Logins, emailLogins EmailLogins, methods Methods, me Me, sessionCreator sessionCreator, owners ownerLocator, admins adminAttacher, players playerAttacher, joinCodes joinCodeResolver, market *marketgate.Gate, games Games, ai AI, queues Queues, secondFactor secondFactor, compliance Compliance, moderation Moderation, discovery Discovery, plan Plan, budget Budget, notifications apinotifications.Dependencies, config Config) *Server {
 	mux := http.NewServeMux()
 	liveConnections := live.New(config.MaxLiveConnections)
 	geo := geolocation.Resolver{Locator: config.Locator}
@@ -96,7 +97,8 @@ func NewServer(authorizer authorizer, guests guestCreator, operations operationL
 		apioauth.NewHandler(authorizer, ai.Server, apioauth.Config{Issuer: apiBase, Resource: apiBase + mcpPath, Documentation: guide}),
 		apiqueues.NewHandler(authorizer, queues.Reader, queues.Manager),
 		apisecondfactor.NewHandler(authorizer, secondFactor),
-		apicompliance.NewHandler(authorizer, compliance.Declarations, compliance.Acceptances, compliance.MarketRules, compliance.Texts),
+		apicompliance.NewHandler(authorizer, compliance.Declarations, compliance.Acceptances, compliance.MarketRules, compliance.Texts, compliance.Requirements),
+		apidiscovery.NewHandler(authorizer, discovery.Catalog, discovery.TaxonomyReads, discovery.TaxonomyChanges),
 		apimoderation.NewHandler(authorizer, moderation.Queue, moderation.Decider, moderation.Games),
 		apiplan.NewHandler(authorizer, plan.FreeLimits),
 		apibudget.NewHandler(authorizer, budget.Status, budget.Controls),

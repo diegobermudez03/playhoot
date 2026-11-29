@@ -97,7 +97,7 @@ func TestCardIntegration(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, db.Exec(`UPDATE games SET updated_at = ? WHERE uuid = ?`, time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), second.GameUUID).Error)
 
-		listed, err := cards.ListGames(ctx, owner)
+		listed, err := cards.ListGames(ctx, owner, game.MyGamesFilter{})
 		require.NoError(t, err)
 		require.Len(t, listed, 2)
 		require.Equal(t, first.GameUUID, listed[0].GameUUID)
@@ -107,7 +107,7 @@ func TestCardIntegration(t *testing.T) {
 		require.False(t, listed[0].Publishing)
 		require.Equal(t, second.GameUUID, listed[1].GameUUID)
 
-		none, err := cards.ListGames(ctx, "not-a-uuid")
+		none, err := cards.ListGames(ctx, "not-a-uuid", game.MyGamesFilter{})
 		require.NoError(t, err)
 		require.Empty(t, none)
 	})
@@ -192,5 +192,84 @@ func TestCardIntegration(t *testing.T) {
 		read, err := cards.ReadCard(ctx, owner, gameUUID)
 		require.NoError(t, err)
 		require.Len(t, read.Card.Photos, card.MaxPhotos-1)
+	})
+}
+
+// TestWorkingTagsAndMyGamesFilters covers the classification the owner edits
+// on their own card and the filters their list of games is narrowed by.
+func TestWorkingTagsAndMyGamesFilters(t *testing.T) {
+	db := testdb.OpenGameDB(t)
+	ctx := context.Background()
+	cards := New(db, &memoryStore{objects: map[string][]byte{}})
+	lifecycle := gamelifecycle.New(db, txqueue.NewRegistry(db, txqueue.DefaultWorkerConfig).Queue(game.QueueDomain))
+	owner := uuid.NewString()
+
+	created, err := lifecycle.CreateGame(ctx, owner, "Memoria", uuid.NewString(), nil)
+	require.NoError(t, err)
+	other, err := lifecycle.CreateGame(ctx, owner, "Sumas", uuid.NewString(), nil)
+	require.NoError(t, err)
+
+	memory, math := "memory", "math"
+	kidsAndQuick := []string{"kids", "quick"}
+	kidsOnly := []string{"kids"}
+
+	t.Run("the owner classifies the working card", func(t *testing.T) {
+		edit, err := cards.UpdateCard(ctx, owner, created.GameUUID, game.CardChange{CategorySlug: &memory, TagSlugs: &kidsAndQuick})
+		require.NoError(t, err)
+		require.Equal(t, game.CardDone, edit.Outcome)
+
+		read, err := cards.ReadCard(ctx, owner, created.GameUUID)
+		require.NoError(t, err)
+		require.Equal(t, "memory", read.Card.CategorySlug)
+		require.Equal(t, []string{"kids", "quick"}, read.Card.TagSlugs)
+	})
+
+	t.Run("asking for the same tags changes nothing", func(t *testing.T) {
+		repeated := []string{"quick", "kids"}
+		edit, err := cards.UpdateCard(ctx, owner, created.GameUUID, game.CardChange{TagSlugs: &repeated})
+		require.NoError(t, err)
+		require.Equal(t, game.CardUnchanged, edit.Outcome, "the order they are asked for is not a change")
+	})
+
+	t.Run("a tag nobody can pick is refused", func(t *testing.T) {
+		unknown := []string{"nothing-like-this"}
+		edit, err := cards.UpdateCard(ctx, owner, created.GameUUID, game.CardChange{TagSlugs: &unknown})
+		require.NoError(t, err)
+		require.Equal(t, game.CardInvalid, edit.Outcome)
+		require.NotEmpty(t, edit.Message)
+	})
+
+	t.Run("the tags are replaced as a whole", func(t *testing.T) {
+		edit, err := cards.UpdateCard(ctx, owner, created.GameUUID, game.CardChange{TagSlugs: &kidsOnly})
+		require.NoError(t, err)
+		require.Equal(t, game.CardDone, edit.Outcome)
+
+		read, err := cards.ReadCard(ctx, owner, created.GameUUID)
+		require.NoError(t, err)
+		require.Equal(t, []string{"kids"}, read.Card.TagSlugs)
+	})
+
+	t.Run("the owner narrows their own list", func(t *testing.T) {
+		_, err := cards.UpdateCard(ctx, owner, other.GameUUID, game.CardChange{CategorySlug: &math})
+		require.NoError(t, err)
+
+		named := func(filter game.MyGamesFilter) []string {
+			listed, err := cards.ListGames(ctx, owner, filter)
+			require.NoError(t, err)
+			names := make([]string, 0, len(listed))
+			for _, summary := range listed {
+				names = append(names, summary.Name)
+			}
+			return names
+		}
+		require.ElementsMatch(t, []string{"Memoria", "Sumas"}, named(game.MyGamesFilter{}))
+		require.Equal(t, []string{"Sumas"}, named(game.MyGamesFilter{Text: "uma"}))
+		require.Equal(t, []string{"Memoria"}, named(game.MyGamesFilter{CategorySlug: "memory"}))
+		require.Equal(t, []string{"Memoria"}, named(game.MyGamesFilter{TagSlugs: []string{"kids"}}))
+		require.Empty(t, named(game.MyGamesFilter{TagSlugs: []string{"kids", "quick"}}), "every tag asked for must be on the card")
+		require.Empty(t, named(game.MyGamesFilter{CategorySlug: "nothing-like-this"}))
+
+		future := time.Now().UTC().AddDate(0, 0, 1)
+		require.Empty(t, named(game.MyGamesFilter{UpdatedFrom: &future}))
 	})
 }

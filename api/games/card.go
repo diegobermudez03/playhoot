@@ -22,7 +22,7 @@ type cardManager interface {
 	UpdateCard(ctx context.Context, ownerUUID string, gameUUID string, change game.CardChange) (game.CardEdit, error)
 	UploadImage(ctx context.Context, ownerUUID string, gameUUID string, kind game.CardImageKind, content io.Reader, idempotencyKey string) (game.CardEdit, error)
 	RemoveImage(ctx context.Context, ownerUUID string, gameUUID string, kind game.CardImageKind, imageUUID string) (game.CardEdit, error)
-	ListGames(ctx context.Context, ownerUUID string) ([]game.GameSummary, error)
+	ListGames(ctx context.Context, ownerUUID string, filter game.MyGamesFilter) ([]game.GameSummary, error)
 }
 
 // publisher finishes the version being built, chooses the version a game's
@@ -79,6 +79,7 @@ type cardResponse struct {
 	Name        string              `json:"name"`
 	Description string              `json:"description"`
 	Category    string              `json:"category,omitempty"`
+	Tags        []string            `json:"tags"`
 	Academic    bool                `json:"academic"`
 	Logo        *cardImageResponse  `json:"logo"`
 	Photos      []cardImageResponse `json:"photos"`
@@ -118,7 +119,7 @@ func (h *Handler) handleReadCard(w http.ResponseWriter, r *http.Request) {
 	card := read.Card
 	response := cardResponse{
 		GameUUID: card.GameUUID, Name: card.Name, Description: card.Description, Photos: []cardImageResponse{},
-		Category: card.CategorySlug, Academic: card.Academic,
+		Category: card.CategorySlug, Tags: card.TagSlugs, Academic: card.Academic,
 		Published: card.Published, PublishedAt: card.PublishedAt,
 		Editing: card.Editing, Publishing: card.Publishing,
 	}
@@ -145,10 +146,11 @@ func imageResponse(image game.CardImage) cardImageResponse {
 }
 
 type updateCardRequest struct {
-	Name        *string `json:"name"`
-	Description *string `json:"description"`
-	Category    *string `json:"category"`
-	Academic    *bool   `json:"academic"`
+	Name        *string   `json:"name"`
+	Description *string   `json:"description"`
+	Category    *string   `json:"category"`
+	Tags        *[]string `json:"tags"`
+	Academic    *bool     `json:"academic"`
 }
 
 func (h *Handler) handleUpdateCard(w http.ResponseWriter, r *http.Request) {
@@ -165,7 +167,8 @@ func (h *Handler) handleUpdateCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	edit, err := h.cards.Card.UpdateCard(ctx, userUUID, gameUUID, game.CardChange{
-		Name: req.Name, Description: req.Description, CategorySlug: req.Category, Academic: req.Academic,
+		Name: req.Name, Description: req.Description, CategorySlug: req.Category,
+		TagSlugs: req.Tags, Academic: req.Academic,
 	})
 	writeCardEdit(ctx, w, edit, err, "updating card")
 }

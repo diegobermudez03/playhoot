@@ -65,6 +65,7 @@ func TestSatisfies(t *testing.T) {
 func TestCatalog(t *testing.T) {
 	require.Equal(t, []identity.OperationLevel{
 		{Operation: identity.OperationAcceptTexts, RequiredLevel: identity.LevelGuest},
+		{Operation: identity.OperationBrowseDiscovery, RequiredLevel: identity.LevelAnonymous},
 		{Operation: identity.OperationConnectAI, RequiredLevel: identity.LevelAccount},
 		{Operation: identity.OperationCreateGame, RequiredLevel: identity.LevelAccount},
 		{Operation: identity.OperationCreateSession, RequiredLevel: identity.LevelAccount},
@@ -85,6 +86,7 @@ func TestCatalog(t *testing.T) {
 		{Operation: identity.OperationManageTexts, RequiredLevel: identity.LevelAdmin},
 		{Operation: identity.OperationPublishGame, RequiredLevel: identity.LevelAccount},
 		{Operation: identity.OperationReadNotifications, RequiredLevel: identity.LevelGuest},
+		{Operation: identity.OperationReadPlaceRequirements, RequiredLevel: identity.LevelAnonymous},
 		{Operation: identity.OperationReportClientTelemetry, RequiredLevel: identity.LevelGuest},
 		{Operation: identity.OperationReviewPublications, RequiredLevel: identity.LevelAdmin},
 		{Operation: identity.OperationSetInterfaceLanguage, RequiredLevel: identity.LevelAccount},

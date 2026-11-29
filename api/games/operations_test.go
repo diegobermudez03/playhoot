@@ -38,12 +38,12 @@ func TestHandleListGames(t *testing.T) {
 	updated := time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)
 	tests := map[string]func(t *testing.T, deps dependencies) test{
 		"the_callers_games": func(t *testing.T, deps dependencies) test {
-			deps.card.EXPECT().ListGames(gomock.Any(), callerUUID).Return([]game.GameSummary{
-				{GameUUID: gameUUID, Name: "Quiz", Published: true, Editing: false, Publishing: false, UpdatedAt: updated},
+			deps.card.EXPECT().ListGames(gomock.Any(), callerUUID, gomock.Any()).Return([]game.GameSummary{
+				{GameUUID: gameUUID, Name: "Quiz", CategorySlug: "memory", TagSlugs: []string{"kids"}, Published: true, Offered: true, Editing: false, Publishing: false, UpdatedAt: updated},
 			}, nil)
 			return test{
 				method: http.MethodGet, target: "/v1/games", expectedCode: http.StatusOK, noStore: true,
-				expectedBody: `[{"game_uuid":"` + gameUUID + `","name":"Quiz","published":true,"editing":false,"publishing":false,"updated_at":"2026-11-03T09:00:00Z"}]`,
+				expectedBody: `[{"game_uuid":"` + gameUUID + `","name":"Quiz","category":"memory","tags":["kids"],"published":true,"offered":true,"withdrawn":false,"blocked":false,"editing":false,"publishing":false,"updated_at":"2026-11-03T09:00:00Z"}]`,
 			}
 		},
 	}

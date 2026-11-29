@@ -7,12 +7,22 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/diegobermudez03/playhoot/compliance/usecases/placerequirements"
+	composerdiscovery "github.com/diegobermudez03/playhoot/composer/discovery"
 	composerreviewqueue "github.com/diegobermudez03/playhoot/composer/reviewqueue"
+	"github.com/diegobermudez03/playhoot/game/usecases/admintaxonomy"
+	"github.com/diegobermudez03/playhoot/game/usecases/readpubliccard"
+	"github.com/diegobermudez03/playhoot/game/usecases/readtaxonomy"
+	"github.com/diegobermudez03/playhoot/game/usecases/recordgameusage"
+	"github.com/diegobermudez03/playhoot/game/usecases/searchdiscovery"
+	"github.com/diegobermudez03/playhoot/game/workflows/popularity"
 	gamepublicationwf "github.com/diegobermudez03/playhoot/game/workflows/publication"
 	"github.com/diegobermudez03/playhoot/moderation"
 	"github.com/diegobermudez03/playhoot/moderation/usecases/recordmeasure"
 	"github.com/diegobermudez03/playhoot/moderation/workflows/reviewqueue"
 	"github.com/diegobermudez03/playhoot/orchestrator/gamepublication"
+	"github.com/diegobermudez03/playhoot/orchestrator/gameusage"
+	"github.com/diegobermudez03/playhoot/play/session/usecases/listrecentgames"
 	"log"
 	"net"
 	"net/http"
@@ -380,10 +390,21 @@ func run() error {
 	// Analytics events are delivered from the queues of the domains that emit
 	// them; a domain that starts emitting joins this list.
 	analyticsingestion.New(ingestevents.New(db)).Register(gameQueue, sessionQueue)
+	// A started Session also feeds Game Management's own usage counters,
+	// which the catalog orders by; the hourly task recomputes the score.
+	gameusage.New(recordgameusage.New(db)).Register(sessionQueue)
+	popularity.New(db).Register(gameQueue)
 	gameLifecycle := gamelifecycle.New(db, gameQueue)
 	reviewQueue := reviewqueue.New(db, moderationQueue)
 	gamePublications := gamepublicationwf.New(db, gameQueue)
 	gameCards := gamecard.New(db, store)
+	// The catalog signs its image links through the same store the cards
+	// are kept in: the browser downloads them, the backend never does.
+	gameCatalog := searchdiscovery.New(db, store)
+	publicCards := readpubliccard.New(db, store)
+	taxonomyReads := readtaxonomy.New(db)
+	taxonomyAdmin := admintaxonomy.New(db)
+	publicCatalog := composerdiscovery.New(gameCatalog, publicCards, taxonomyReads, listrecentgames.New(db))
 	marketGate := marketgate.New(marketaccess.New(db))
 	gameOwnership := checkownership.New(db)
 	versionHistory := listversions.New(db)
@@ -478,10 +499,12 @@ func run() error {
 		api.Compliance{
 			Declarations: marketaccess.New(db), Acceptances: acceptances.New(db),
 			MarketRules: marketrules.New(db), Texts: admintexts.New(db),
+			Requirements: placerequirements.New(db),
 		},
 		api.Moderation{
 			Queue: composerreviewqueue.New(reviewQueue, gamePublications), Decider: gamePublishing, Games: gamePublications,
 		},
+		api.Discovery{Catalog: publicCatalog, TaxonomyReads: taxonomyReads, TaxonomyChanges: taxonomyAdmin},
 		api.Plan{FreeLimits: freelimits.New(db)},
 		api.Budget{Status: budgetstatus.New(db), Controls: costControls},
 		apinotifications.Dependencies{

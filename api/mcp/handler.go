@@ -20,6 +20,7 @@ import (
 	apiauth "github.com/diegobermudez03/playhoot/api/internal/auth"
 	"github.com/diegobermudez03/playhoot/api/internal/routing"
 	"github.com/diegobermudez03/playhoot/discovery"
+	"github.com/diegobermudez03/playhoot/game"
 	"github.com/diegobermudez03/playhoot/identity"
 	"github.com/diegobermudez03/playhoot/logging"
 )
@@ -32,7 +33,7 @@ type tokenVerifier interface {
 // gameOperations are the games operations the tools translate to, the same
 // ones the games HTTP handlers call.
 type gameOperations interface {
-	ListGames(ctx context.Context, userUUID string) ([]games.GameSummaryResponse, *games.Refusal)
+	ListGames(ctx context.Context, userUUID string, filter game.MyGamesFilter) ([]games.GameSummaryResponse, *games.Refusal)
 	CreateGame(ctx context.Context, userUUID string, req games.CreateGameRequest) (games.CreateGameResponse, *games.Refusal)
 	ReadContext(ctx context.Context, userUUID string, gameUUID string, linkToken string, inlineSources bool) (games.AIContext, *games.Refusal)
 	ReadFiles(ctx context.Context, userUUID string, gameUUID string, paths []string, revision *int64) (*games.FilesResponse, *games.Refusal)

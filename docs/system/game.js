@@ -48,7 +48,7 @@ PH.table({
     { name: 'discovery_withdrawn_at', type: 'timestamptz', note: 'The owner unpublished; cleared by offering it again. History in game_offering_changes.' },
     { name: 'blocked_at', type: 'timestamptz', note: 'Administrative block in force; cleared by unblock. History in game_blocks.' },
     { name: 'blocked_reason_code', type: 'text', note: 'The current block reason kind; empty while not blocked.' },
-    { name: 'popularity_score', type: 'int', note: 'H4 (planned): Sessions started in the last 7 days (V-13), recomputed hourly from game_usage_days; no history (derived).' },
+    { name: 'popularity_score', type: 'int', note: 'Sessions started in the last 7 days (V-13), recomputed hourly from game_usage_days; no history (derived).' },
     { name: 'created_at', type: 'timestamptz', note: '' },
     { name: 'updated_at', type: 'timestamptz', note: '' },
     { name: 'deleted_at', type: 'timestamptz', note: 'Set once; filtered on read.' }
@@ -56,7 +56,8 @@ PH.table({
   indexes: [
     'UNIQUE (uuid)', 'partial (owner_uuid) while not deleted',
     'partial (id) while offered_publication_id IS NOT NULL, not withdrawn, not blocked, not deleted (the games Discovery may show)',
-    'H4 (planned, T-403): the popularity and category orderings over that same partial scan'
+    '(popularity_score DESC, id DESC) and (category_id, popularity_score DESC, id DESC) over that same partial scan: the Discovery order and its category pages',
+    'partial (id) while popularity_score > 0: the games the hourly recomputation must revisit'
   ],
   history: 'Change table game_histories: name, description, category, academic, published. Offering changes in game_offering_changes; blocks in game_blocks. Version choices in game_version_choices. Write-once: deleted_at. T-401 dropped visibility (public is now having an offered publication); T-404 drops template_allowed and template_featured (D-046/D-047).',
   references: [
@@ -334,7 +335,8 @@ PH.operation({
     'Images are read back through a 15-minute signed URL from object storage.',
     'Idempotent by key per upload.',
     'UpdateCard also takes the one category and the academic claim; an edit always changes the working card only — what Discovery shows is the approved snapshot, and reaching it again means a new publication request (P04§2,§4, D-046).',
-    'H4 (planned, T-403): the working tags join UpdateCard, and ListGames gains name search and category, tag and date filters (B: my games).'
+    'UpdateCard also replaces the whole set of working tags; a retired or unknown tag is refused, never silently dropped.',
+    'ListGames narrows by name, one category, every tag named and a date range, and says of each game whether it is offered, withdrawn or blocked (B: my games).'
   ],
   limits: [
     { what: 'Name / description', value: '80 / 2000 runes', source: 'domain' },
@@ -384,7 +386,7 @@ PH.table({
   indexes: [
     'UNIQUE (uuid)', 'UNIQUE (game_id, idempotency_key)', 'partial UNIQUE (game_id) while SUBMITTED',
     '(game_id, status, decided_at) to find the latest approved combination',
-    'H4 (planned, T-403): a trigram index on the snapshot name and the category and language indexes the Discovery filters scan'
+    'GIN trigram on card->>name (the migration creates the pg_trgm extension), partial (category_id) while APPROVED, and GIN on languages: what the Discovery filters scan'
   ],
   history: 'Append-only rows plus the status change table game_publication_status_changes.',
   references: [
@@ -493,7 +495,7 @@ PH.table({
   id: 'game.game_tags', domain: 'game', status: 'implemented',
   name: 'game_tags',
   summary: 'The allowed descriptive tags, admin-managed (B: admin manages which tags exist and filter).',
-  purpose: 'A controlled vocabulary so search by tags stays useful; games pick several. T-402 created the table, T-403 seeds it and adds the admin management.',
+  purpose: 'A controlled vocabulary so search by tags stays useful; games pick several. The migration seeds the 24 starter tags, named in the three languages.',
   columns: [
     { name: 'id', type: 'bigserial', note: '' },
     { name: 'slug', type: 'text', note: '' },
@@ -512,7 +514,7 @@ PH.table({
   id: 'game.game_taxonomy_changes', domain: 'game', status: 'implemented',
   name: 'game_taxonomy_changes',
   summary: 'Every admin change to a category or tag (create, rename, reorder, retire), with actor and reason.',
-  purpose: 'Append-only; the admin-configurable tables rule of D-011. The table exists; the admin taxonomy management that writes to it is T-403.',
+  purpose: 'Append-only; the admin-configurable tables rule of D-011. Every administrative change writes one row, and the administrative read answers the newest 200.',
   columns: [
     { name: 'id', type: 'bigserial', note: '' },
     { name: 'kind', type: 'text', note: 'category or tag.' },
@@ -532,7 +534,7 @@ PH.table({
   id: 'game.game_game_tags', domain: 'game', status: 'implemented',
   name: 'game_game_tags',
   summary: 'The working tags of a game, edited by the owner on the card.',
-  purpose: 'What the next publication request snapshots; Discovery never reads it. Editing the working tags arrives with T-403.',
+  purpose: 'What the next publication request snapshots; Discovery never reads it. The owner replaces the whole set from the card: at most 10, and only tags that can still be picked.',
   columns: [
     { name: 'game_id', type: 'bigint', note: '' },
     { name: 'tag_id', type: 'bigint', note: '' },
@@ -547,10 +549,10 @@ PH.table({
 });
 
 PH.table({
-  id: 'game.game_template_grants', domain: 'game', status: 'planned',
+  id: 'game.game_template_grants', domain: 'game', status: 'implemented',
   name: 'game_template_grants',
   summary: 'Every enable or disable of a game as a template; the latest row is the current state.',
-  purpose: 'The explicit acceptance P05§1 asks for, recorded with the exact permission-text version and the asset-rights confirmation.',
+  purpose: 'The explicit acceptance P05§1 asks for, with the permission-text version and the asset-rights confirmation. The table and the read of its latest row as the template mark ship with Discovery; the operation that writes it comes with templates.',
   columns: [
     { name: 'id', type: 'bigserial', note: '' },
     { name: 'game_id', type: 'bigint', note: '' },
@@ -566,10 +568,10 @@ PH.table({
 });
 
 PH.table({
-  id: 'game.game_provenances', domain: 'game', status: 'planned',
+  id: 'game.game_provenances', domain: 'game', status: 'implemented',
   name: 'game_provenances',
   summary: 'Where a game came from: one row per template version it was copied from or combined with (P05§3).',
-  purpose: 'Kept automatically, survives the source being disabled or deleted, and feeds the credits on the public card.',
+  purpose: 'Kept automatically, survives the source being disabled or deleted, and feeds the credits on the public card. The table and that read ship with Discovery; what fills it comes with templates.',
   columns: [
     { name: 'id', type: 'bigserial', note: '' },
     { name: 'game_id', type: 'bigint', note: 'The derived game.' },
@@ -607,7 +609,7 @@ PH.table({
 });
 
 PH.table({
-  id: 'game.game_usage_days', domain: 'game', status: 'planned',
+  id: 'game.game_usage_days', domain: 'game', status: 'implemented',
   name: 'game_usage_days',
   summary: 'Sessions started per game per day, fed by play through the queue (D-048).',
   purpose: 'Game\'s own copy of the usage signal: popularity ordering and the real card statistics read here, never across domains.',
@@ -616,8 +618,23 @@ PH.table({
     { name: 'day', type: 'date', note: 'UTC day.' },
     { name: 'sessions_started', type: 'int', note: 'Incremented per delivered event.' }
   ],
-  indexes: ['UNIQUE (game_id, day)'],
+  indexes: ['UNIQUE (game_id, day)', '(day, game_id) for the popularity and statistics windows'],
   history: 'infrastructure (aggregate counters; the facts live in play.session).',
+  references: [{ column: 'game_id', to: 'game.games' }]
+});
+
+PH.table({
+  id: 'game.game_usage_events', domain: 'game', status: 'implemented',
+  name: 'game_usage_events',
+  summary: 'The started Sessions already counted, keyed by the Session each one came from.',
+  purpose: 'What makes record-game-usage idempotent: a task that runs again after a crash finds its Session here and counts nothing.',
+  columns: [
+    { name: 'source_key', type: 'text', note: 'The Session uuid the event carried; the primary key.' },
+    { name: 'game_id', type: 'bigint', note: '' },
+    { name: 'created_at', type: 'timestamptz', note: '' }
+  ],
+  indexes: ['PRIMARY KEY (source_key)'],
+  history: 'Write-once rows.',
   references: [{ column: 'game_id', to: 'game.games' }]
 });
 
@@ -750,7 +767,7 @@ PH.operation({
 });
 
 PH.operation({
-  id: 'game.search-discovery', domain: 'game', kind: 'usecase', effect: 'read', status: 'planned',
+  id: 'game.search-discovery', domain: 'game', kind: 'usecase', effect: 'read', status: 'implemented',
   name: 'SearchDiscovery',
   summary: 'The Discovery catalog: popular, by category, text search and filters over offered approved combinations only.',
   reads: ['game.games', 'game.game_publications', 'game.game_publication_tags', 'game.game_categories', 'game.game_tags', 'game.game_usage_days', 'game.game_template_grants'],
@@ -759,14 +776,16 @@ PH.operation({
     'Only games with an offered publication, not blocked, not withdrawn, not deleted; everything shown is the approved snapshot (P04§4).',
     'Filters: one category, several tags with any/all, language, template only; text search over the snapshot name (trigram index).',
     'Order: popularity (sessions started in the last 7 days, V-13), then recency; every query scoped by the partial Discovery indexes.',
-    'Card statistics are real and only shown at or above the V-13 threshold; below it nothing is shown — no invented activity (P14§2).'
+    'Card statistics are real and only shown at or above the V-13 threshold; below it nothing is shown — no invented activity (P14§2).',
+    'A category nobody has published anything in is left out of the sections rather than shown empty; an unknown category, or any unknown tag asked for with all, matches nothing.',
+    'The sitemap feed runs the same scan, oldest first so its pages stay stable, and the first page also carries the live category addresses.'
   ],
   limits: [{ what: 'Page size / tags per filter / text length', value: '24 / 10 / 2-80 chars (V-13)', source: 'domain' }],
   sources: ['B: search', 'P14§2']
 });
 
 PH.operation({
-  id: 'game.read-public-card', domain: 'game', kind: 'usecase', effect: 'read', status: 'planned',
+  id: 'game.read-public-card', domain: 'game', kind: 'usecase', effect: 'read', status: 'implemented',
   name: 'ReadPublicCard',
   summary: 'One offered game\'s approved snapshot: the public card with its real statistics, credits and template mark.',
   reads: ['game.games', 'game.game_publications', 'game.game_publication_tags', 'game.game_usage_days', 'game.game_template_grants', 'game.game_provenances', 'game.game_categories', 'game.game_tags'],
@@ -781,17 +800,20 @@ PH.operation({
 });
 
 PH.operation({
-  id: 'game.read-taxonomy', domain: 'game', kind: 'usecase', effect: 'read', status: 'planned',
+  id: 'game.read-taxonomy', domain: 'game', kind: 'usecase', effect: 'read', status: 'implemented',
   name: 'ReadTaxonomy',
   summary: 'The live categories and allowed tags with their names, for Discovery and the card pickers.',
   reads: ['game.game_categories', 'game.game_tags'],
   writes: [],
-  rules: ['Public read; retired entries are left out. The admin read includes retired ones and the change history.'],
+  rules: [
+    'Public read; retired entries are left out. The admin read includes retired ones and the newest 200 changes.',
+    'Categories come in their Discovery order and tags by slug; every entry is named in the three languages.'
+  ],
   sources: ['B: admin', 'P14§2']
 });
 
 PH.operation({
-  id: 'game.admin-taxonomy', domain: 'game', kind: 'usecase', effect: 'write', status: 'planned',
+  id: 'game.admin-taxonomy', domain: 'game', kind: 'usecase', effect: 'write', status: 'implemented',
   name: 'AdminTaxonomy',
   summary: 'The admin creates, renames, reorders or retires categories and tags, with actor and reason.',
   reads: ['game.game_categories', 'game.game_tags'],
@@ -856,21 +878,24 @@ PH.operation({
 });
 
 PH.operation({
-  id: 'game.record-game-usage', domain: 'game', kind: 'usecase', effect: 'write', status: 'planned',
+  id: 'game.record-game-usage', domain: 'game', kind: 'usecase', effect: 'write', status: 'implemented',
   name: 'RecordGameUsage',
   summary: 'Lands one session-started event from play into the daily usage counters (D-048).',
   reads: [],
-  writes: ['game.game_usage_days'],
-  rules: ['Idempotent by the event\'s source key; an unknown game uuid lands nowhere and the task dies for admin.'],
+  writes: ['game.game_usage_days', 'game.game_usage_events'],
+  rules: ['Idempotent by the event\'s source key, which game_usage_events records; an unknown game uuid lands nowhere and the task dies for admin.'],
   sources: ['P14§2', 'B: search']
 });
 
 PH.operation({
-  id: 'game.update-popularity', domain: 'game', kind: 'workflow', effect: 'write', status: 'planned',
+  id: 'game.update-popularity', domain: 'game', kind: 'workflow', effect: 'write', status: 'implemented',
   name: 'UpdatePopularity (hourly periodic task on the game queue)',
   summary: 'Recomputes games.popularity_score from the last 7 days of usage (V-13).',
   reads: ['game.game_usage_days', 'game.games'],
   writes: ['game.games'],
-  rules: ['Touches only games with usage in the window or a score above zero; the score is derived, so it carries no history.'],
+  rules: [
+    'Touches only games with usage in the window or a score above zero; the score is derived, so it carries no history.',
+    'A game whose usage all fell out of the window goes back to zero, so a score never lingers.'
+  ],
   sources: ['B: search']
 });

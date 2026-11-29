@@ -49,6 +49,11 @@ type marketRules interface {
 	AdminSetMarketRule(ctx context.Context, adminUUID string, rule compliance.MarketRule) (compliance.SetMarketRuleOutcome, error)
 }
 
+// requirements is the public read of what a place asks for.
+type requirements interface {
+	ReadPlaceRequirements(ctx context.Context, country string, subdivision string) (compliance.PlaceRequirements, error)
+}
+
 const (
 	maxBodyBytes = 4 << 10
 	// maxTextBodyBytes holds a whole acceptance text, which is much larger
@@ -64,11 +69,15 @@ type Handler struct {
 	acceptances  acceptances
 	marketRules  marketRules
 	texts        texts
+	requirements requirements
 }
 
 // NewHandler constructs a Handler.
-func NewHandler(authorizer authorizer, declarations declarations, acceptances acceptances, marketRules marketRules, texts texts) *Handler {
-	return &Handler{authorizer: authorizer, declarations: declarations, acceptances: acceptances, marketRules: marketRules, texts: texts}
+func NewHandler(authorizer authorizer, declarations declarations, acceptances acceptances, marketRules marketRules, texts texts, requirements requirements) *Handler {
+	return &Handler{
+		authorizer: authorizer, declarations: declarations, acceptances: acceptances,
+		marketRules: marketRules, texts: texts, requirements: requirements,
+	}
 }
 
 // RESTRoutes returns this group's endpoints.
@@ -79,6 +88,7 @@ func (h *Handler) RESTRoutes() []routing.Route {
 		{Pattern: "POST /v1/compliance/declaration", Handler: h.handleDeclaration, Authorization: auth.Require(h.authorizer, identity.OperationDeclareResidenceAndAge)},
 		{Pattern: "POST /v1/compliance/acceptances", Handler: h.handleAcceptance, Authorization: auth.Require(h.authorizer, identity.OperationAcceptTexts)},
 		{Pattern: "GET /v1/compliance/texts/{kind}", Handler: h.handleText, Authorization: auth.Optional(h.authorizer, identity.OperationAcceptTexts)},
+		{Pattern: "GET /v1/compliance/requirements", Handler: h.handleRequirements, Authorization: auth.Optional(h.authorizer, identity.OperationReadPlaceRequirements)},
 		{Pattern: "GET /admin/v1/markets", Handler: h.handleReadMarkets, Authorization: admin},
 		{Pattern: "PUT /admin/v1/markets", Handler: h.handleSetMarket, Authorization: admin},
 		{Pattern: "GET /admin/v1/texts", Handler: h.handleListTexts, Authorization: manageTexts},
@@ -221,6 +231,42 @@ func language(r *http.Request) string {
 		}
 	}
 	return defaultLanguage
+}
+
+type requirementJSON struct {
+	Function string `json:"function"`
+	Offered  bool   `json:"offered"`
+	MinAge   int    `json:"min_age,omitempty"`
+}
+
+type requirementsResponse struct {
+	Country             string            `json:"country"`
+	Subdivision         string            `json:"subdivision,omitempty"`
+	Functions           []requirementJSON `json:"functions"`
+	ThresholdAge        int               `json:"threshold_age"`
+	Covered             bool              `json:"covered"`
+	SubdivisionRequired bool              `json:"subdivision_required"`
+}
+
+// handleRequirements answers what one place asks for. It reads the rules
+// only, never a declaration, so it tells nothing about anyone.
+func (h *Handler) handleRequirements(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	found, err := h.requirements.ReadPlaceRequirements(r.Context(), query.Get("country"), query.Get("subdivision"))
+	if failed(w, r, err) {
+		return
+	}
+	response := requirementsResponse{
+		Country: found.Country, Subdivision: found.Subdivision, ThresholdAge: found.ThresholdAge,
+		Covered: found.Covered, SubdivisionRequired: found.SubdivisionRequired,
+		Functions: make([]requirementJSON, 0, len(found.Functions)),
+	}
+	for _, requirement := range found.Functions {
+		response.Functions = append(response.Functions, requirementJSON{
+			Function: string(requirement.Function), Offered: requirement.Offered, MinAge: requirement.MinAge,
+		})
+	}
+	httpx.WriteJSON(w, http.StatusOK, response)
 }
 
 type marketRuleJSON struct {

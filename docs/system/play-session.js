@@ -225,7 +225,7 @@ PH.operation({
 });
 
 PH.operation({
-  id: 'play.session.list-recent-games', domain: 'play.session', kind: 'usecase', effect: 'read', status: 'planned',
+  id: 'play.session.list-recent-games', domain: 'play.session', kind: 'usecase', effect: 'read', status: 'implemented',
   name: 'ListRecentGames',
   summary: 'The distinct games a person recently played or hosted, newest first, for Discovery\'s "recently played" section.',
   reads: ['play.session.play_session_participants', 'play.session.play_sessions', 'play.versions.play_game_versions', 'play.versions.play_games'],
@@ -249,9 +249,9 @@ PH.operation({
   ],
   rules: [
     'One transaction; only from LOBBY.',
-    'H4 (planned, T-403): the start transaction also writes a game-usage task on the play queue, so game\'s daily counters follow real starts (D-048).'
+    'The start transaction also writes a game-usage task on the play queue, so game\'s daily counters follow real starts (D-048).'
   ],
-  enqueues: ['game-usage (H4, planned): one event per started Session, keyed by the Session uuid.'],
+  enqueues: ['game-usage: one event per started Session, keyed by the Session uuid; a Session whose game is unknown here leaves no task.'],
   sources: []
 });
 

@@ -634,39 +634,39 @@ PH.endpoint({
   invokes: 'enable-template', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
-  id: 'GET:/v1/discovery', transport: 'http', access: 'anonymous', status: 'planned',
+  id: 'GET:/v1/discovery', transport: 'http', access: 'anonymous', status: 'implemented',
   name: 'Discovery',
-  summary: 'The public catalog sections: popular, categories with samples and, for a signed caller, recently played (P14§1-2). The server-rendered pages read it.',
+  summary: 'The public catalog sections: popular, categories with samples and, for a signed caller, recently played (P14§1-2). A caller with no token is nobody; one that sends a token must send a valid one. The anonymous answer may be cached for a minute, the signed one never.',
   invokes: 'browse-discovery', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
-  id: 'GET:/v1/discovery/search', transport: 'http', access: 'anonymous', status: 'planned',
+  id: 'GET:/v1/discovery/search', transport: 'http', access: 'anonymous', status: 'implemented',
   name: 'Discovery search',
   summary: 'Text search and the category, tags (any/all), language and template filters over offered approved content (P14§2).',
   invokes: 'browse-discovery', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
-  id: 'GET:/v1/discovery/taxonomy', transport: 'http', access: 'anonymous', status: 'planned',
+  id: 'GET:/v1/discovery/taxonomy', transport: 'http', access: 'anonymous', status: 'implemented',
   name: 'Categories and tags',
   summary: 'The live categories and allowed tags with their names in the three languages.',
   invokes: 'game.read-taxonomy', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
-  id: 'GET:/v1/discovery/games/{gameUUID}', transport: 'http', access: 'anonymous', status: 'planned',
+  id: 'GET:/v1/discovery/games/{gameUUID}', transport: 'http', access: 'anonymous', status: 'implemented',
   name: 'Public game card',
   summary: 'The approved public card of an offered game (P14§2); not available otherwise. The server-rendered card page reads it.',
   invokes: 'view-game-card', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
-  id: 'GET:/v1/discovery/sitemap', transport: 'http', access: 'anonymous', status: 'planned',
+  id: 'GET:/v1/discovery/sitemap', transport: 'http', access: 'anonymous', status: 'implemented',
   name: 'Discovery sitemap feed',
   summary: 'Public card and category addresses for the host\'s dynamic sitemap section (D-019, D-051), paged.',
   invokes: 'game.search-discovery', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
-  id: 'GET:/v1/compliance/requirements', transport: 'http', access: 'anonymous', status: 'planned',
+  id: 'GET:/v1/compliance/requirements', transport: 'http', access: 'anonymous', status: 'implemented',
   name: 'Place requirements',
-  summary: 'What one place asks for one function: offered, age threshold, whether a state or province is needed (D-042 gap).',
+  summary: 'What one place asks for every function: offered, age threshold, whether a state or province is needed (D-042 gap). A country whose rules are per state answers none until one is named.',
   invokes: 'compliance.read-place-requirements', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
@@ -682,13 +682,13 @@ PH.endpoint({
   invokes: 'review-publication', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
-  id: 'GET:/admin/v1/taxonomy', transport: 'http', access: 'admin', status: 'planned',
+  id: 'GET:/admin/v1/taxonomy', transport: 'http', access: 'admin', status: 'implemented',
   name: 'Admin taxonomy',
   summary: 'Categories and tags including retired ones and their change history.',
   invokes: 'game.read-taxonomy', networkLimit: DEFAULT_LIMIT
 });
 PH.endpoint({
-  id: 'POST:/admin/v1/taxonomy', transport: 'http', access: 'admin', status: 'planned',
+  id: 'POST:/admin/v1/taxonomy', transport: 'http', access: 'admin', status: 'implemented',
   name: 'Change taxonomy',
   summary: 'Creates, renames, reorders or retires a category or tag, with reason.',
   invokes: 'game.admin-taxonomy', networkLimit: DEFAULT_LIMIT

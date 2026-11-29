@@ -33,9 +33,15 @@ const (
 	TypeAnalyticsEvent = "analytics-event"
 	TypeSpendEvent     = "spend-event"
 	TypeAccountCleanup = "account-cleanup"
+	// TypeGameUsage carries one started Session from play to game's own
+	// daily usage counters.
+	TypeGameUsage = "game-usage"
 )
 
-var deliveryTypes = map[string]bool{TypeNotify: true, TypeAnalyticsEvent: true, TypeSpendEvent: true, TypeAccountCleanup: true}
+var deliveryTypes = map[string]bool{
+	TypeNotify: true, TypeAnalyticsEvent: true, TypeSpendEvent: true,
+	TypeAccountCleanup: true, TypeGameUsage: true,
+}
 
 // IsDeliveryType reports whether taskType is a cross-domain delivery type.
 func IsDeliveryType(taskType string) bool {

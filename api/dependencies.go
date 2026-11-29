@@ -12,6 +12,7 @@ import (
 	apigames "github.com/diegobermudez03/playhoot/api/games"
 	"github.com/diegobermudez03/playhoot/budget"
 	"github.com/diegobermudez03/playhoot/compliance"
+	composerdiscovery "github.com/diegobermudez03/playhoot/composer/discovery"
 	composergameauthoring "github.com/diegobermudez03/playhoot/composer/gameauthoring"
 	"github.com/diegobermudez03/playhoot/composer/mydata"
 	"github.com/diegobermudez03/playhoot/discovery"
@@ -236,6 +237,40 @@ type Compliance struct {
 	Acceptances  acceptanceRecorder
 	MarketRules  marketRuleManager
 	Texts        textPublisher
+	Requirements placeRequirementReader
+}
+
+// placeRequirementReader is the public read of what one place asks for.
+type placeRequirementReader interface {
+	ReadPlaceRequirements(ctx context.Context, country string, subdivision string) (compliance.PlaceRequirements, error)
+}
+
+// Discovery is what the public catalog's endpoints need: the composed read
+// and the administrator's management of the vocabularies.
+type Discovery struct {
+	Catalog         catalogReader
+	TaxonomyReads   taxonomyReader
+	TaxonomyChanges taxonomyChanger
+}
+
+// taxonomyReader is Game Management's read of the vocabularies; the
+// administrative read adds the retired entries and the change history.
+type taxonomyReader interface {
+	ReadTaxonomy(ctx context.Context, forAdmin bool) (game.Taxonomy, error)
+}
+
+// taxonomyChanger is the administrator's change of one entry.
+type taxonomyChanger interface {
+	ChangeTaxonomy(ctx context.Context, command game.TaxonomyCommand) (game.TaxonomyResult, error)
+}
+
+// catalogReader is the composed public catalog.
+type catalogReader interface {
+	Browse(ctx context.Context, userUUID string) (composerdiscovery.Browse, error)
+	Search(ctx context.Context, query game.DiscoveryQuery) (game.DiscoveryPage, error)
+	Taxonomy(ctx context.Context) (game.Taxonomy, error)
+	Card(ctx context.Context, gameUUID string) (game.PublicCard, error)
+	Sitemap(ctx context.Context, page int) (game.SitemapPage, error)
 }
 
 // textPublisher is admin's publication of the texts people accept.

@@ -101,3 +101,18 @@ func (mr *MockreadCardRepoMockRecorder) FindLiveRelease(ctx, tx, gameID any) *go
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindLiveRelease", reflect.TypeOf((*MockreadCardRepo)(nil).FindLiveRelease), ctx, tx, gameID)
 }
+
+// WorkingTags mocks base method.
+func (m *MockreadCardRepo) WorkingTags(ctx context.Context, tx *gorm.DB, gameIDs []uint) (map[uint][]string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "WorkingTags", ctx, tx, gameIDs)
+	ret0, _ := ret[0].(map[uint][]string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// WorkingTags indicates an expected call of WorkingTags.
+func (mr *MockreadCardRepoMockRecorder) WorkingTags(ctx, tx, gameIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "WorkingTags", reflect.TypeOf((*MockreadCardRepo)(nil).WorkingTags), ctx, tx, gameIDs)
+}

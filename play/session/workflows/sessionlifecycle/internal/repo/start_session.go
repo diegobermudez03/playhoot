@@ -32,6 +32,9 @@ type LockedSession struct {
 	LobbyExpiresAt    time.Time
 	// EndCause is set once the Session ended.
 	EndCause *string
+	// GameUUID is the Game the pinned version belongs to; starting the
+	// Session reports it so game can count the start.
+	GameUUID string
 }
 
 // Participant is one player of a started Session.
@@ -67,9 +70,12 @@ func (r *Repo) FindStartCandidate(ctx context.Context, sessionUUID string) (*Sta
 func (r *Repo) LockSession(ctx context.Context, tx *gorm.DB, sessionUUID string) (*LockedSession, error) {
 	var locked LockedSession
 	result := tx.WithContext(ctx).Raw(`
-		SELECT id, status, created_by_user_uuid, lobby_expires_at, end_cause
-		FROM play_sessions
-		WHERE uuid = ?
+		SELECT s.id, s.status, s.created_by_user_uuid, s.lobby_expires_at, s.end_cause,
+			(SELECT pg.game_uuid FROM play_games pg
+				JOIN play_game_versions v ON v.game_id = pg.id
+				WHERE v.id = s.game_version_id) AS game_uuid
+		FROM play_sessions s
+		WHERE s.uuid = ?
 		FOR UPDATE
 	`, sessionUUID).Scan(&locked)
 	if result.Error != nil {

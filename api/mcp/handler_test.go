@@ -1,10 +1,10 @@
 package mcp
 
 import (
-	"github.com/diegobermudez03/playhoot/play/versions"
 	"context"
 	"encoding/base64"
 	"github.com/diegobermudez03/playhoot/api/geolocation"
+	"github.com/diegobermudez03/playhoot/play/versions"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -21,6 +21,7 @@ import (
 	"github.com/diegobermudez03/playhoot/api/games"
 	"github.com/diegobermudez03/playhoot/api/internal/httpx"
 	"github.com/diegobermudez03/playhoot/discovery"
+	"github.com/diegobermudez03/playhoot/game"
 	"github.com/diegobermudez03/playhoot/identity"
 )
 
@@ -69,7 +70,7 @@ type fakeGames struct {
 	refusal *games.Refusal
 }
 
-func (f *fakeGames) ListGames(ctx context.Context, userUUID string) ([]games.GameSummaryResponse, *games.Refusal) {
+func (f *fakeGames) ListGames(ctx context.Context, userUUID string, filter game.MyGamesFilter) ([]games.GameSummaryResponse, *games.Refusal) {
 	panic("not used")
 }
 

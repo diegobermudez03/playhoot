@@ -150,7 +150,7 @@ PH.operation({
 });
 
 PH.operation({
-  id: 'compliance.read-place-requirements', domain: 'compliance', kind: 'usecase', effect: 'read', status: 'planned',
+  id: 'compliance.read-place-requirements', domain: 'compliance', kind: 'usecase', effect: 'read', status: 'implemented',
   name: 'ReadPlaceRequirements',
   summary: 'The public read of what one place asks for one function: offered or not, the age threshold and whether a state or province must be named (closes the D-042 gap).',
   reads: ['compliance.compliance_market_rules'],
@@ -158,7 +158,8 @@ PH.operation({
   rules: [
     'Anonymous and about rules only: it never reads declarations or signals, so it reveals nothing about anyone.',
     'Lets the declaration screen name the required age before it is answered (P19§2) and say whether the country needs a subdivision, instead of guessing from a closed list (D-042).',
-    'A place with no rows answers the default: not offered, threshold 18.'
+    'A place with no rows answers the default: not offered, threshold 18. A rule still noting pending operator conditions does not offer its function either.',
+    'A country whose rules are per state answers no function until a state is named, since the country rows would promise what the state may not offer.'
   ],
   sources: ['P19§2', 'P35§1-3']
 });

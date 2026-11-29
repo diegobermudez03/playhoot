@@ -110,6 +110,15 @@ func (m *Manager) commitStartInTx(ctx context.Context, tx *gorm.DB, sessionUUID 
 	if err := m.queue.Enqueue(tx, txqueue.TypeAnalyticsEvent, event, time.Time{}, event.IdempotencyKey); err != nil {
 		return "", err
 	}
+	// The same start feeds Game Management's own usage counters, which its
+	// catalog orders by. A Session whose game is unknown here leaves no
+	// task: there would be nothing to count it against.
+	if session.GameUUID != "" {
+		usage := sessionpkg.GameUsageEvent{GameUUID: session.GameUUID, SessionUUID: sessionUUID, StartedAt: now}
+		if err := m.queue.Enqueue(tx, txqueue.TypeGameUsage, usage, time.Time{}, sessionUUID); err != nil {
+			return "", err
+		}
+	}
 	return sessionpkg.CommitStartCommitted, nil
 }
 

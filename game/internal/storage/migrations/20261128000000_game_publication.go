@@ -45,6 +45,13 @@ func migration20261128000000GamePublication() *gormigrate.Migration {
 				`CREATE UNIQUE INDEX game_publications_one_submitted_idx ON game_publications (game_id) WHERE status = 'SUBMITTED'`,
 				// Finding a game's latest approved combination.
 				`CREATE INDEX game_publications_game_status_idx ON game_publications (game_id, status, decided_at DESC)`,
+				// What the Discovery filters scan over the approved snapshots:
+				// the text search on the snapshot name, the one category and
+				// the languages the version is written in.
+				`CREATE EXTENSION IF NOT EXISTS pg_trgm`,
+				`CREATE INDEX game_publications_name_trgm_idx ON game_publications USING GIN ((card->>'name') gin_trgm_ops)`,
+				`CREATE INDEX game_publications_category_idx ON game_publications (category_id) WHERE status = 'APPROVED'`,
+				`CREATE INDEX game_publications_languages_idx ON game_publications USING GIN (languages jsonb_path_ops)`,
 
 				`CREATE TABLE game_publication_status_changes (
 					id BIGSERIAL PRIMARY KEY,

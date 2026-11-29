@@ -2,6 +2,7 @@ package compliance
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -51,6 +52,15 @@ type stubCompliance struct {
 	publishKind compliance.TextKind
 	publishLang string
 	publishText string
+	// requirements is what the public read of a place answers, and
+	// requirementPlace what it was asked about.
+	requirements     compliance.PlaceRequirements
+	requirementPlace string
+}
+
+func (s *stubCompliance) ReadPlaceRequirements(_ context.Context, country string, subdivision string) (compliance.PlaceRequirements, error) {
+	s.requirementPlace = country + "/" + subdivision
+	return s.requirements, nil
 }
 
 func (s *stubCompliance) AdminListTexts(context.Context) ([]compliance.TextCatalogEntry, error) {
@@ -92,7 +102,7 @@ func (s *stubCompliance) AdminSetMarketRule(_ context.Context, adminUUID string,
 func TestHandler(t *testing.T) {
 	serve := func(stub *stubCompliance, method, path, token, body string, headers ...string) *httptest.ResponseRecorder {
 		mux := http.NewServeMux()
-		for _, route := range NewHandler(stubAuthorizer{}, stub, stub, stub, stub).RESTRoutes() {
+		for _, route := range NewHandler(stubAuthorizer{}, stub, stub, stub, stub, stub).RESTRoutes() {
 			mux.HandleFunc(route.Pattern, route.Authorization(route.Handler))
 		}
 		request := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -108,6 +118,33 @@ func TestHandler(t *testing.T) {
 	}
 
 	tests := map[string]func(t *testing.T){
+		"anyone may ask what a place requires, and it tells only about rules": func(t *testing.T) {
+			stub := &stubCompliance{requirements: compliance.PlaceRequirements{
+				Country: "US", Subdivision: "CA", Covered: true, SubdivisionRequired: true, ThresholdAge: 18,
+				Functions: []compliance.PlaceRequirement{{Function: compliance.FunctionPublishGames, Offered: true, MinAge: 18}},
+			}}
+			recorder := serve(stub, http.MethodGet, "/v1/compliance/requirements?country=us&subdivision=ca", "", "")
+			require.Equal(t, http.StatusOK, recorder.Code)
+			require.Equal(t, "us/ca", stub.requirementPlace)
+			var body struct {
+				Country             string `json:"country"`
+				ThresholdAge        int    `json:"threshold_age"`
+				Covered             bool   `json:"covered"`
+				SubdivisionRequired bool   `json:"subdivision_required"`
+				Functions           []struct {
+					Function string `json:"function"`
+					Offered  bool   `json:"offered"`
+					MinAge   int    `json:"min_age"`
+				} `json:"functions"`
+			}
+			require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &body))
+			require.Equal(t, "US", body.Country)
+			require.Equal(t, 18, body.ThresholdAge)
+			require.True(t, body.Covered)
+			require.True(t, body.SubdivisionRequired)
+			require.Len(t, body.Functions, 1)
+			require.Equal(t, "publish-games", body.Functions[0].Function)
+		},
 		"admin endpoints need the administrator": func(t *testing.T) {
 			stub := &stubCompliance{}
 			require.Equal(t, http.StatusForbidden, serve(stub, http.MethodGet, "/admin/v1/markets", "account", "").Code)

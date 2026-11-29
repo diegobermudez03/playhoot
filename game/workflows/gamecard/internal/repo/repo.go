@@ -337,31 +337,139 @@ func (r *Repo) CompleteImageRequest(ctx context.Context, tx *gorm.DB, requestID 
 	return nil
 }
 
-// OwnedGame is one of a user's Games with its lifecycle facts.
+// OwnedGame is one of a user's Games with its classification and its
+// lifecycle facts.
 type OwnedGame struct {
-	UUID        string
-	Name        string
-	PublishedAt *time.Time
-	Editing     bool
-	Publishing  bool
-	UpdatedAt   time.Time
+	ID                   uint
+	UUID                 string
+	Name                 string
+	CategorySlug         *string
+	PublishedAt          *time.Time
+	OfferedPublicationID *uint
+	DiscoveryWithdrawnAt *time.Time
+	BlockedAt            *time.Time
+	Editing              bool
+	Publishing           bool
+	UpdatedAt            time.Time
 }
 
-// ListOwnedGames returns ownerUUID's Games that are not deleted, the most
-// recently changed first.
-func (r *Repo) ListOwnedGames(ctx context.Context, tx *gorm.DB, ownerUUID string, editingStatus string) ([]OwnedGame, error) {
+// OwnedGamesFilter narrows an owner's list. An empty field does not filter;
+// TagIDs keeps the games carrying every one of them.
+type OwnedGamesFilter struct {
+	Text        string
+	CategoryID  *uint
+	TagIDs      []uint
+	UpdatedFrom *time.Time
+	UpdatedTo   *time.Time
+}
+
+// ListOwnedGames returns ownerUUID's Games that are not deleted and match
+// filter, the most recently changed first.
+func (r *Repo) ListOwnedGames(ctx context.Context, tx *gorm.DB, ownerUUID string, editingStatus string, filter OwnedGamesFilter) ([]OwnedGame, error) {
+	where := ""
+	args := []any{editingStatus, ownerUUID}
+	if filter.Text != "" {
+		where += ` AND g.name ILIKE '%' || ? || '%'`
+		args = append(args, filter.Text)
+	}
+	if filter.CategoryID != nil {
+		where += ` AND g.category_id = ?`
+		args = append(args, *filter.CategoryID)
+	}
+	if len(filter.TagIDs) > 0 {
+		where += ` AND (SELECT COUNT(*) FROM game_game_tags t WHERE t.game_id = g.id AND t.tag_id IN ?) = ?`
+		args = append(args, filter.TagIDs, len(filter.TagIDs))
+	}
+	if filter.UpdatedFrom != nil {
+		where += ` AND g.updated_at >= ?`
+		args = append(args, *filter.UpdatedFrom)
+	}
+	if filter.UpdatedTo != nil {
+		where += ` AND g.updated_at <= ?`
+		args = append(args, *filter.UpdatedTo)
+	}
 	var found []OwnedGame
 	if err := tx.WithContext(ctx).Raw(`
-		SELECT g.uuid, g.name, g.published_at, g.updated_at,
+		SELECT g.id, g.uuid, g.name, g.published_at, g.updated_at,
+			g.offered_publication_id, g.discovery_withdrawn_at, g.blocked_at,
+			(SELECT c.slug FROM game_categories c WHERE c.id = g.category_id) AS category_slug,
 			EXISTS (SELECT 1 FROM game_editions e WHERE e.game_id = g.id AND e.status = ?) AS editing,
 			EXISTS (SELECT 1 FROM game_releases r WHERE r.game_id = g.id AND r.completed_at IS NULL AND r.abandoned_at IS NULL) AS publishing
 		FROM games g
-		WHERE g.owner_uuid = ? AND g.deleted_at IS NULL
+		WHERE g.owner_uuid = ? AND g.deleted_at IS NULL`+where+`
 		ORDER BY g.updated_at DESC, g.id DESC
-	`, editingStatus, ownerUUID).Scan(&found).Error; err != nil {
+	`, args...).Scan(&found).Error; err != nil {
 		return nil, fmt.Errorf("listing owned games: %s", err)
 	}
 	return found, nil
+}
+
+// Tag is one live entry of the descriptive vocabulary.
+type Tag struct {
+	ID   uint
+	Slug string
+}
+
+// FindLiveTags returns the tags of slugs that can still be picked, in the
+// order asked for; an unknown or retired slug is simply not returned.
+func (r *Repo) FindLiveTags(ctx context.Context, tx *gorm.DB, slugs []string) ([]Tag, error) {
+	if len(slugs) == 0 {
+		return []Tag{}, nil
+	}
+	var found []Tag
+	if err := tx.WithContext(ctx).Raw(`
+		SELECT id, slug FROM game_tags WHERE slug IN ? AND retired_at IS NULL
+	`, slugs).Scan(&found).Error; err != nil {
+		return nil, fmt.Errorf("finding the tags: %s", err)
+	}
+	return found, nil
+}
+
+// WorkingTags returns the tag slugs of each of gameIDs, keyed by game.
+func (r *Repo) WorkingTags(ctx context.Context, tx *gorm.DB, gameIDs []uint) (map[uint][]string, error) {
+	tags := map[uint][]string{}
+	if len(gameIDs) == 0 {
+		return tags, nil
+	}
+	var rows []struct {
+		GameID uint
+		Slug   string
+	}
+	if err := tx.WithContext(ctx).Raw(`
+		SELECT w.game_id, t.slug FROM game_game_tags w
+		JOIN game_tags t ON t.id = w.tag_id
+		WHERE w.game_id IN ? ORDER BY t.slug
+	`, gameIDs).Scan(&rows).Error; err != nil {
+		return nil, fmt.Errorf("reading the working tags: %s", err)
+	}
+	for _, row := range rows {
+		tags[row.GameID] = append(tags[row.GameID], row.Slug)
+	}
+	return tags, nil
+}
+
+type workingTagRow struct {
+	GameID    uint `gorm:"primaryKey"`
+	TagID     uint `gorm:"primaryKey"`
+	CreatedAt time.Time
+}
+
+func (workingTagRow) TableName() string { return "game_game_tags" }
+
+// ReplaceWorkingTags makes tagIDs the whole set of gameID's working tags.
+// The durable record of what a game was classified as is its publication
+// snapshot, so these rows are replaced rather than kept.
+func (r *Repo) ReplaceWorkingTags(ctx context.Context, tx *gorm.DB, gameID uint, tagIDs []uint, at time.Time) error {
+	if err := tx.WithContext(ctx).Exec(`DELETE FROM game_game_tags WHERE game_id = ?`, gameID).Error; err != nil {
+		return fmt.Errorf("clearing the working tags: %s", err)
+	}
+	for _, tagID := range tagIDs {
+		row := workingTagRow{GameID: gameID, TagID: tagID, CreatedAt: at}
+		if err := tx.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error; err != nil {
+			return fmt.Errorf("writing a working tag: %s", err)
+		}
+	}
+	return nil
 }
 
 func sameCategory(current *uint, asked *uint) bool {

@@ -133,7 +133,10 @@ func TestLockSession(t *testing.T) {
 			created := seedSession(t, db, expiresAt)
 			return test{
 				sessionUUID: created.UUID,
-				expected:    &LockedSession{ID: created.ID, Status: "LOBBY", CreatedByUserUUID: created.CreatedByUserUUID, LobbyExpiresAt: expiresAt},
+				expected: &LockedSession{
+					ID: created.ID, Status: "LOBBY", CreatedByUserUUID: created.CreatedByUserUUID,
+					LobbyExpiresAt: expiresAt, GameUUID: gameOfVersion(t, db, created.GameVersionID),
+				},
 			}
 		},
 		"unknown_session": func(t *testing.T, db *gorm.DB) test {
@@ -379,4 +382,17 @@ func TestReleaseJoinCodes(t *testing.T) {
 			require.Len(t, activeJoinCodes(t, db, tc.otherCode), 1, "another Session's code stays active")
 		})
 	}
+}
+
+// gameOfVersion is the Game a pinned version belongs to: starting a Session
+// reports it, so Game Management can count the start.
+func gameOfVersion(t *testing.T, db *gorm.DB, versionID uint) string {
+	t.Helper()
+	var found []string
+	require.NoError(t, db.Raw(`
+		SELECT g.game_uuid FROM play_games g
+		JOIN play_game_versions v ON v.game_id = g.id WHERE v.id = ?
+	`, versionID).Scan(&found).Error)
+	require.Len(t, found, 1)
+	return found[0]
 }

@@ -72,6 +72,16 @@ const (
 	// tags games are classified with.
 	OperationManageTaxonomy Operation = "MANAGE_TAXONOMY"
 
+	// OperationBrowseDiscovery is reading the public catalog: its sections,
+	// the search, the vocabularies and one game's public card. It asks for
+	// no identity at all, and a signed caller is recognized so their
+	// recently played games can be shown.
+	OperationBrowseDiscovery Operation = "BROWSE_DISCOVERY"
+
+	// OperationReadPlaceRequirements is reading what one place asks for one
+	// function. It is about the rules only, so it asks for no identity.
+	OperationReadPlaceRequirements Operation = "READ_PLACE_REQUIREMENTS"
+
 	// OperationConnectAI is approving an AI application's access to the
 	// caller's games and managing the AI connections they approved. It
 	// requires a real account.

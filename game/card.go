@@ -39,9 +39,11 @@ type Card struct {
 	Description string
 	Logo        *CardImage
 	Photos      []CardImage
-	// CategorySlug is the card's one category, empty until chosen, and
-	// Academic the creator's school-material claim.
+	// CategorySlug is the card's one category, empty until chosen,
+	// TagSlugs its descriptive tags, and Academic the creator's
+	// school-material claim.
 	CategorySlug string
+	TagSlugs     []string
 	Academic     bool
 	Published    bool
 	PublishedAt  *time.Time
@@ -99,14 +101,14 @@ type CardEdit struct {
 	Message string
 }
 
-// CardChange is a change of a card; a nil field keeps its value.
-// CategorySlug names the one category the game is classified under, and
-// Academic is the creator's claim that it is school material — a claim a
-// review confirms or removes before anything public says so.
+// CardChange is a change of a card; a nil field keeps its value, and
+// TagSlugs replaces the whole set of working tags. Academic is the
+// creator's claim that it is school material, which a review confirms.
 type CardChange struct {
 	Name         *string
 	Description  *string
 	CategorySlug *string
+	TagSlugs     *[]string
 	Academic     *bool
 }
 
@@ -179,9 +181,18 @@ type Edition struct {
 // GameSummary is one of a user's Games as their list of games shows it, with
 // where its lifecycle stands.
 type GameSummary struct {
-	GameUUID   string
-	Name       string
-	Published  bool
+	GameUUID string
+	Name     string
+	// CategorySlug and TagSlugs are the working classification, which is
+	// what the owner's own filters search over.
+	CategorySlug string
+	TagSlugs     []string
+	Published    bool
+	// Offered says the game is in Discovery right now; Withdrawn that its
+	// owner took it out, and Blocked that a service restriction did.
+	Offered    bool
+	Withdrawn  bool
+	Blocked    bool
 	Editing    bool
 	Publishing bool
 	UpdatedAt  time.Time

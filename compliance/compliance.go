@@ -286,3 +286,29 @@ const (
 	// the past, or the reason is missing.
 	MarketRuleInvalid SetMarketRuleOutcome = "invalid"
 )
+
+// PlaceRequirement is what one place asks for one function: whether it is
+// offered there at all and from what declared age. It is about the rules
+// only: nothing about any person is read to answer it.
+type PlaceRequirement struct {
+	Function Function
+	Offered  bool
+	MinAge   int
+}
+
+// PlaceRequirements is the public answer about a place: every function's
+// requirement, the highest age any of them asks for, and whether the
+// country is covered at all and needs a state or province to be named.
+type PlaceRequirements struct {
+	Country     string
+	Subdivision string
+	Functions   []PlaceRequirement
+	// ThresholdAge is the highest age the rules in force ask for, which is
+	// the age a declaration is answered against.
+	ThresholdAge int
+	// Covered says the matrix has rules for the country at all;
+	// SubdivisionRequired that some of them are per state or province, so
+	// the declaration screen must ask for one.
+	Covered             bool
+	SubdivisionRequired bool
+}
